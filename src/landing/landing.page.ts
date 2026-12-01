@@ -292,14 +292,6 @@ export function renderLanding(ctx: LandingContext): string {
       </div>
       <div class="contact">
         <div class="contact-card reveal">
-          <h3>${icon('building', 20)} Thông tin công ty</h3>
-          <dl>
-            <dt>Tên</dt><dd>Công ty TNHH Giabao Technology</dd>
-            <dt>Lĩnh vực</dt><dd>Hệ thống năng lượng tái tạo</dd>
-            <dt>Địa chỉ</dt><dd>Việt Nam</dd>
-          </dl>
-        </div>
-        <div class="contact-card reveal">
           <h3>${icon('phone', 20)} Hỗ trợ khách hàng</h3>
           <dl>
             <dt>Đại diện</dt><dd>Ngô Văn Bảo</dd>
