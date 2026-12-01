@@ -35,6 +35,7 @@ import { HybridModule } from './modules/hybrid.module';
 import { AuditLogModule } from './modules/audit-log.module';
 import { DeviceHealthModule } from './modules/device-health.module';
 import { DeviceViewerModule } from './modules/device-viewer.module';
+import { TechnicianModule } from './modules/technician.module';
 import { HassModule } from './modules/hass.module';
 
 @Module({
@@ -72,6 +73,7 @@ import { HassModule } from './modules/hass.module';
     AuditLogModule,
     DeviceHealthModule,
     DeviceViewerModule,
+    TechnicianModule,
     HassModule,
     DevicesModule,
     BlacklistDeviceModule,

@@ -12,6 +12,11 @@ import {
   DeviceViewerService,
   parseViewPath,
 } from '../../services/device-viewer.service';
+import {
+  TechnicianService,
+  parseTechnicianPath,
+} from '../../services/technician.service';
+import type { TechnicianLevel } from '../../models/technician.schema';
 
 /** request.user while reading a device shared read-only. */
 export interface ViewingUser extends FirebaseUser {
@@ -19,6 +24,10 @@ export interface ViewingUser extends FirebaseUser {
   viewOnly?: 'invite' | 'link';
   /** The signed-in viewer (invite mode). */
   viewerUid?: string;
+  /** Set when request.user.uid is the OWNER's uid (technician role). */
+  technicianUid?: string;
+  technicianEmail?: string | null;
+  technicianLevel?: TechnicianLevel;
 }
 
 function header(req: Request, name: string): string | undefined {
@@ -33,7 +42,10 @@ function pathOf(req: Request): string {
 
 @Injectable()
 export class FirebaseAuthGuard extends AuthGuard('firebase') {
-  constructor(@Optional() private readonly viewers?: DeviceViewerService) {
+  constructor(
+    @Optional() private readonly viewers?: DeviceViewerService,
+    @Optional() private readonly technicians?: TechnicianService,
+  ) {
     super();
   }
 
@@ -70,10 +82,45 @@ export class FirebaseAuthGuard extends AuthGuard('firebase') {
     const ok = (await super.canActivate(context)) as boolean;
     if (!ok) return false;
 
+    const user = req.user as FirebaseUser;
+
+    // Technician ("kỹ thuật viên") opening a customer's device it services:
+    // swap in the owner's uid for this request after checking the
+    // assignment. GET needs the assignment, a change needs "control" and
+    // only on the routes parseTechnicianPath allows.
+    const techOwner = header(req, 'x-technician-owner');
+    if (techOwner && techOwner !== user.uid) {
+      const target = parseTechnicianPath(req.method, pathOf(req));
+      if (!target || !this.technicians) {
+        throw new ForbiddenException(
+          'Kỹ thuật viên không được làm thao tác này',
+        );
+      }
+      const level = await this.technicians.access(
+        user.uid,
+        techOwner,
+        target.kind,
+        target.deviceId,
+      );
+      if (!level) {
+        throw new ForbiddenException('Bạn không còn phụ trách thiết bị này');
+      }
+      if (target.write && level !== 'control') {
+        throw new ForbiddenException('Bạn chỉ có quyền xem thiết bị này');
+      }
+      req.user = {
+        ...user,
+        uid: techOwner,
+        technicianUid: user.uid,
+        technicianEmail: user.email ?? null,
+        technicianLevel: level,
+      };
+      return true;
+    }
+
     // Invited viewer reading someone else's device: swap in the owner's uid
     // for this (GET-only) request after checking the share.
     const owner = header(req, 'x-view-owner');
-    const user = req.user as FirebaseUser;
     if (owner && owner !== user.uid) {
       const target = parseViewPath(req.method, pathOf(req), 'invite');
       if (!target || !this.viewers) {

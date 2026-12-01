@@ -16,6 +16,7 @@ import EspFirmware from './pages/EspFirmware';
 import Health from './pages/Health';
 import Rollout from './pages/Rollout';
 import Settings from './pages/Settings';
+import Technicians from './pages/Technicians';
 import './App.css';
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -77,6 +78,7 @@ function AppRoutes() {
         <Route path="/stm-firmware" element={<StmFirmware />} />
         <Route path="/health" element={<Health />} />
         <Route path="/rollout" element={<Rollout />} />
+        <Route path="/technicians" element={<Technicians />} />
         <Route path="/settings" element={<Settings />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

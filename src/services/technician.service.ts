@@ -1,0 +1,586 @@
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model, Types } from 'mongoose';
+import { Device, DeviceDocument, DeviceKind } from '../models/device.schema';
+import {
+  TECHNICIAN_LEVELS,
+  Technician,
+  TechnicianDevice,
+  TechnicianDeviceDocument,
+  TechnicianDocument,
+  TechnicianLevel,
+} from '../models/technician.schema';
+import { UserEmailService } from './user-email.service';
+
+// ---------------------------------------------------------------------------
+// Which requests a technician may make on a customer's device
+// ---------------------------------------------------------------------------
+
+const DEVICE_PATH = /^\/api\/user\/(devices|chargers|hybrids)\/([^/]+)(\/.*)?$/;
+const PATH_KIND: Record<string, DeviceKind> = {
+  devices: 'inverter',
+  chargers: 'charger',
+  hybrids: 'hybrid',
+};
+// Static routes that share the prefix but are not a device.
+const NOT_A_DEVICE = ['firmware', 'claim'];
+/**
+ * Changes a technician with "control" may make: settings, schedule,
+ * grid-tie, commands, the hybrid advanced menu (still needs the machine
+ * password), firmware updates, restart. Never: delete / rename / move the
+ * device, its description, its sharing, its stored energy history.
+ */
+const CONTROL_WRITES = [
+  'settings',
+  'schedule',
+  'grid-tie',
+  'command',
+  'advanced',
+  'firmware',
+  'stm',
+  'restart',
+];
+
+export interface TechnicianTarget {
+  kind: DeviceKind;
+  deviceId: string;
+  /** Anything but GET / HEAD: needs the "control" level. */
+  write: boolean;
+}
+
+/**
+ * Device a technician request targets, or null when a technician may never
+ * make it (not a device route, or an owner-only change).
+ */
+export function parseTechnicianPath(
+  method: string,
+  path: string,
+): TechnicianTarget | null {
+  const m = DEVICE_PATH.exec(path || '');
+  if (!m) return null;
+  let deviceId: string;
+  try {
+    deviceId = decodeURIComponent(m[2]);
+  } catch {
+    return null;
+  }
+  if (!deviceId || NOT_A_DEVICE.includes(deviceId)) return null;
+  const kind = PATH_KIND[m[1]];
+  const verb = (method || '').toUpperCase();
+  if (verb === 'GET' || verb === 'HEAD') {
+    return { kind, deviceId, write: false };
+  }
+  const seg = (m[3] || '').split('/')[1] || '';
+  if (!CONTROL_WRITES.includes(seg)) return null;
+  return { kind, deviceId, write: true };
+}
+
+export function isTechnicianLevel(v: unknown): v is TechnicianLevel {
+  return (TECHNICIAN_LEVELS as readonly unknown[]).includes(v);
+}
+
+export const MAX_IDS_PER_ADD = 1000;
+const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+// "GTIControl1380-1396" or "GTIControl1380-GTIControl1396"; the number keeps
+// the width of the first one ("HybridControl0016-0020").
+const RANGE_RE = /^([A-Za-z_]+)(\d+)-(?:([A-Za-z_]+))?(\d+)$/;
+
+/**
+ * Device ids from what the admin typed: separated by spaces, commas, new
+ * lines; "Prefix1380-1396" = a range. Duplicates removed.
+ */
+export function parseDeviceIds(input: unknown): {
+  ids: string[];
+  invalid: string[];
+} {
+  const tokens = (typeof input === 'string' ? input : '')
+    .split(/[\s,;]+/)
+    .map((t) => t.trim())
+    .filter(Boolean);
+  const ids = new Set<string>();
+  const invalid: string[] = [];
+  for (const t of tokens) {
+    const r = RANGE_RE.exec(t);
+    if (r && (!r[3] || r[3] === r[1])) {
+      const [, prefix, a, , b] = r;
+      const from = Number(a);
+      const to = Number(b);
+      if (to < from || to - from >= MAX_IDS_PER_ADD) {
+        invalid.push(t);
+        continue;
+      }
+      for (let n = from; n <= to; n++) {
+        ids.add(prefix + String(n).padStart(a.length, '0'));
+        if (ids.size > MAX_IDS_PER_ADD) break;
+      }
+    } else if (ID_RE.test(t) && !t.includes('-')) {
+      ids.add(t);
+    } else {
+      invalid.push(t);
+    }
+    if (ids.size > MAX_IDS_PER_ADD) {
+      throw new BadRequestException(
+        `Tối đa ${MAX_IDS_PER_ADD} thiết bị mỗi lần`,
+      );
+    }
+  }
+  return { ids: [...ids], invalid };
+}
+
+const SEEN_EVERY_MS = 10 * 60_000;
+const MQTT_CACHE_MS = 60_000;
+
+/** One row of a technician's list; owner fields null = not installed yet. */
+export interface TechnicianDeviceRow {
+  assignmentId: string;
+  deviceId: string;
+  note: string | null;
+  ownerUid: string | null;
+  ownerEmail: string | null;
+  ownerName: string | null;
+  kind: DeviceKind | null;
+  deviceName: string | null;
+  description: string | null;
+  firmwareVersion: string | null;
+}
+
+type DeviceRow = Pick<
+  Device,
+  | 'userId'
+  | 'kind'
+  | 'deviceId'
+  | 'deviceName'
+  | 'description'
+  | 'firmwareVersion'
+>;
+
+@Injectable()
+export class TechnicianService {
+  private readonly mqttCache = new Map<string, { at: number; v: string[] }>();
+
+  constructor(
+    @InjectModel(Technician.name)
+    private readonly techModel: Model<TechnicianDocument>,
+    @InjectModel(TechnicianDevice.name)
+    private readonly assignModel: Model<TechnicianDeviceDocument>,
+    @InjectModel(Device.name)
+    private readonly deviceModel: Model<DeviceDocument>,
+    private readonly emails: UserEmailService,
+  ) {}
+
+  // ======================= Request check (FirebaseAuthGuard) ================
+
+  /**
+   * Level this technician has on the owner's device right now, or null (not
+   * assigned, role suspended / removed, no such device for that owner).
+   * Never cached: a removal works on the next request.
+   */
+  async access(
+    technicianUid: string,
+    ownerUid: string,
+    kind: DeviceKind,
+    deviceId: string,
+  ): Promise<TechnicianLevel | null> {
+    const t = await this.techModel
+      .findOne({ uid: technicianUid, active: true }, { level: 1 })
+      .lean()
+      .exec();
+    if (!t) return null;
+    const a = await this.assignModel
+      .findOne({ technicianUid, deviceId })
+      .lean()
+      .exec();
+    if (!a) return null;
+    const owned = await this.deviceModel.exists({
+      userId: ownerUid,
+      kind,
+      deviceId,
+    });
+    if (!owned) return null;
+    const seen = a.lastSeenAt ? new Date(a.lastSeenAt).getTime() : 0;
+    if (Date.now() - seen > SEEN_EVERY_MS) {
+      void this.assignModel
+        .updateOne({ _id: a._id }, { $set: { lastSeenAt: new Date() } })
+        .exec()
+        .catch(() => {});
+    }
+    return t.level;
+  }
+
+  // ======================= The technician's side ===========================
+
+  /** Role of this account: { technician: false } for everyone else. */
+  async me(uid: string) {
+    const t = await this.techModel.findOne({ uid }).lean().exec();
+    if (!t) return { technician: false as const };
+    const used = await this.assignModel.countDocuments({ technicianUid: uid });
+    return {
+      technician: true as const,
+      active: t.active,
+      name: t.name,
+      level: t.level,
+      maxDevices: t.maxDevices,
+      used,
+    };
+  }
+
+  /**
+   * The technician's devices, one row per (device, owner); a device nobody
+   * has added to an account yet is one row with ownerUid null.
+   */
+  async devices(technicianUid: string) {
+    const t = await this.techModel
+      .findOne({ uid: technicianUid })
+      .lean()
+      .exec();
+    if (!t)
+      return { active: false, level: 'view' as TechnicianLevel, items: [] };
+    const assigns = await this.assignModel
+      .find({ technicianUid })
+      .sort({ deviceId: 1 })
+      .lean()
+      .exec();
+    const rows = assigns.length
+      ? await this.deviceModel
+          .find(
+            { deviceId: { $in: assigns.map((a) => a.deviceId) } },
+            {
+              userId: 1,
+              kind: 1,
+              deviceId: 1,
+              deviceName: 1,
+              description: 1,
+              firmwareVersion: 1,
+            },
+          )
+          .lean<DeviceRow[]>()
+          .exec()
+      : [];
+    const byId = new Map<string, DeviceRow[]>();
+    for (const r of rows)
+      byId.set(r.deviceId, [...(byId.get(r.deviceId) ?? []), r]);
+    const owners = await this.emails.ownersOf([
+      ...new Set(rows.map((r) => r.userId)),
+    ]);
+    const items = assigns.flatMap((a): TechnicianDeviceRow[] => {
+      const docs = byId.get(a.deviceId) ?? [];
+      const base = {
+        assignmentId: (a._id as Types.ObjectId).toString(),
+        deviceId: a.deviceId,
+        note: a.note,
+      };
+      if (!docs.length) {
+        return [
+          {
+            ...base,
+            ownerUid: null,
+            ownerEmail: null,
+            ownerName: null,
+            kind: null,
+            deviceName: null,
+            description: null,
+            firmwareVersion: null,
+          },
+        ];
+      }
+      return docs.map((d) => {
+        const o = owners.get(d.userId);
+        return {
+          ...base,
+          ownerUid: d.userId,
+          ownerEmail: o?.email ?? null,
+          ownerName: o?.displayName ?? null,
+          kind: d.kind,
+          deviceName: d.deviceName ?? null,
+          description: d.description ?? null,
+          firmwareVersion: d.firmwareVersion ?? null,
+        };
+      });
+    });
+    return { active: t.active, level: t.level, items };
+  }
+
+  // ======================= The customer's side (read only) =================
+
+  /** Technicians servicing the customer's devices (no way to remove them). */
+  async ofOwner(ownerUid: string) {
+    const mine = await this.deviceModel
+      .find({ userId: ownerUid }, { deviceId: 1, kind: 1 })
+      .lean<{ deviceId: string; kind: DeviceKind }[]>()
+      .exec();
+    if (!mine.length) return [];
+    const assigns = await this.assignModel
+      .find({ deviceId: { $in: mine.map((d) => d.deviceId) } })
+      .lean()
+      .exec();
+    if (!assigns.length) return [];
+    const techs = await this.techModel
+      .find({
+        uid: { $in: [...new Set(assigns.map((a) => a.technicianUid))] },
+        active: true,
+      })
+      .lean()
+      .exec();
+    const kindOf = new Map(mine.map((d) => [d.deviceId, d.kind]));
+    return techs.map((t) => ({
+      name: t.name,
+      email: t.email,
+      phone: t.phone,
+      level: t.level,
+      devices: assigns
+        .filter((a) => a.technicianUid === t.uid)
+        .map((a) => ({
+          deviceId: a.deviceId,
+          kind: kindOf.get(a.deviceId) ?? null,
+        })),
+    }));
+  }
+
+  // ======================= MQTT ACL =======================================
+
+  /** Read-only MQTT topics of the devices this (app) account services. */
+  async mqttPrefixesFor(technicianUid: string): Promise<string[]> {
+    const hit = this.mqttCache.get(technicianUid);
+    if (hit && Date.now() - hit.at < MQTT_CACHE_MS) return hit.v;
+    const v: string[] = [];
+    const t = await this.techModel
+      .findOne({ uid: technicianUid, active: true }, { _id: 1 })
+      .lean()
+      .exec();
+    if (t) {
+      const ids = (
+        await this.assignModel
+          .find({ technicianUid }, { deviceId: 1 })
+          .lean()
+          .exec()
+      ).map((a) => a.deviceId);
+      const docs = ids.length
+        ? await this.deviceModel
+            .find(
+              { deviceId: { $in: ids } },
+              { userId: 1, kind: 1, deviceId: 1 },
+            )
+            .lean<DeviceRow[]>()
+            .exec()
+        : [];
+      for (const d of docs) {
+        v.push(`${d.kind}/${d.userId}/${d.deviceId}/`);
+        v.push(`devices/${d.kind}/${d.userId}/${d.deviceId}`);
+      }
+    }
+    this.mqttCache.set(technicianUid, { at: Date.now(), v });
+    if (this.mqttCache.size > 10_000) this.mqttCache.clear();
+    return v;
+  }
+
+  // ======================= CMS ============================================
+
+  private view(t: Technician & { _id?: unknown }, used: number) {
+    return {
+      id: (t._id as Types.ObjectId).toString(),
+      uid: t.uid,
+      email: t.email,
+      name: t.name,
+      phone: t.phone,
+      maxDevices: t.maxDevices,
+      level: t.level,
+      active: t.active,
+      note: t.note,
+      createdBy: t.createdBy,
+      createdAt: t.createdAt ?? null,
+      used,
+    };
+  }
+
+  async adminList() {
+    const techs = await this.techModel
+      .find()
+      .sort({ createdAt: -1 })
+      .lean()
+      .exec();
+    const counts = await this.assignModel
+      .aggregate<{
+        _id: string;
+        n: number;
+      }>([{ $group: { _id: '$technicianUid', n: { $sum: 1 } } }])
+      .exec();
+    const used = new Map(counts.map((c) => [c._id, c.n]));
+    return techs.map((t) => this.view(t, used.get(t.uid) ?? 0));
+  }
+
+  private static clean(v: unknown, max: number): string | null {
+    if (typeof v !== 'string') return null;
+    const s = v.trim().slice(0, max);
+    return s || null;
+  }
+
+  private static quota(v: unknown): number {
+    const n = Number(v);
+    if (!Number.isInteger(n) || n < 1 || n > 100_000) {
+      throw new BadRequestException(
+        'Hạn mức phải là số nguyên từ 1 đến 100000',
+      );
+    }
+    return n;
+  }
+
+  /** Give the role to an app account, found by its email. */
+  async adminCreate(body: Record<string, unknown>, admin: string | null) {
+    const email = TechnicianService.clean(body.email, 200)?.toLowerCase();
+    if (!email) throw new BadRequestException('Nhập email tài khoản app');
+    const uid = await this.emails.uidForEmail(email);
+    if (!uid)
+      throw new NotFoundException('Không có tài khoản app nào dùng email này');
+    if (await this.techModel.exists({ uid })) {
+      throw new BadRequestException('Tài khoản này đã là kỹ thuật viên');
+    }
+    const level = body.level ?? 'control';
+    if (!isTechnicianLevel(level))
+      throw new BadRequestException('Quyền không hợp lệ');
+    const t = await this.techModel.create({
+      uid,
+      email,
+      name: TechnicianService.clean(body.name, 80),
+      phone: TechnicianService.clean(body.phone, 30),
+      maxDevices:
+        body.maxDevices === undefined
+          ? 500
+          : TechnicianService.quota(body.maxDevices),
+      level,
+      active: true,
+      note: TechnicianService.clean(body.note, 500),
+      createdBy: admin,
+    });
+    return this.view(t.toObject(), 0);
+  }
+
+  private async byId(id: string) {
+    if (!Types.ObjectId.isValid(id))
+      throw new NotFoundException('Không tìm thấy kỹ thuật viên');
+    const t = await this.techModel.findById(id).exec();
+    if (!t) throw new NotFoundException('Không tìm thấy kỹ thuật viên');
+    return t;
+  }
+
+  async adminUpdate(id: string, body: Record<string, unknown>) {
+    const t = await this.byId(id);
+    if (body.name !== undefined)
+      t.name = TechnicianService.clean(body.name, 80);
+    if (body.phone !== undefined)
+      t.phone = TechnicianService.clean(body.phone, 30);
+    if (body.note !== undefined)
+      t.note = TechnicianService.clean(body.note, 500);
+    if (body.maxDevices !== undefined)
+      t.maxDevices = TechnicianService.quota(body.maxDevices);
+    if (body.level !== undefined) {
+      if (!isTechnicianLevel(body.level))
+        throw new BadRequestException('Quyền không hợp lệ');
+      t.level = body.level;
+    }
+    if (body.active !== undefined) t.active = !!body.active;
+    await t.save();
+    this.mqttCache.delete(t.uid);
+    const used = await this.assignModel.countDocuments({
+      technicianUid: t.uid,
+    });
+    return this.view(t.toObject(), used);
+  }
+
+  /** Remove the role and every device of this technician. */
+  async adminRemove(id: string) {
+    const t = await this.byId(id);
+    const r = await this.assignModel.deleteMany({ technicianUid: t.uid });
+    await t.deleteOne();
+    this.mqttCache.delete(t.uid);
+    return { removed: true, devices: r.deletedCount ?? 0 };
+  }
+
+  async adminDevices(id: string) {
+    const t = await this.byId(id);
+    return (await this.devices(t.uid)).items;
+  }
+
+  /**
+   * Assign devices by id ("GTIControl1380-1396, HybridControl0016"). Ids not
+   * in the database yet are kept (sold, not installed): they show up once a
+   * customer adds the device. Quota = total devices of the technician.
+   */
+  async adminAddDevices(
+    id: string,
+    body: { ids?: unknown; note?: unknown },
+    admin: string | null,
+  ) {
+    const t = await this.byId(id);
+    const { ids, invalid } = parseDeviceIds(body.ids);
+    if (!ids.length) {
+      throw new BadRequestException(
+        invalid.length
+          ? `Mã không hợp lệ: ${invalid.slice(0, 10).join(', ')}`
+          : 'Nhập mã thiết bị',
+      );
+    }
+    const had = new Set(
+      (
+        await this.assignModel
+          .find(
+            { technicianUid: t.uid, deviceId: { $in: ids } },
+            { deviceId: 1 },
+          )
+          .lean()
+          .exec()
+      ).map((a) => a.deviceId),
+    );
+    const fresh = ids.filter((d) => !had.has(d));
+    const used = await this.assignModel.countDocuments({
+      technicianUid: t.uid,
+    });
+    if (used + fresh.length > t.maxDevices) {
+      throw new BadRequestException(
+        `Vượt hạn mức: đang có ${used}, thêm ${fresh.length}, tối đa ${t.maxDevices} thiết bị`,
+      );
+    }
+    const note = TechnicianService.clean(body.note, 200);
+    if (fresh.length) {
+      await this.assignModel.insertMany(
+        fresh.map((deviceId) => ({
+          technicianUid: t.uid,
+          deviceId,
+          note,
+          createdBy: admin,
+        })),
+        { ordered: false },
+      );
+    }
+    const known = new Set(
+      (
+        await this.deviceModel
+          .find({ deviceId: { $in: fresh } }, { deviceId: 1 })
+          .lean<{ deviceId: string }[]>()
+          .exec()
+      ).map((d) => d.deviceId),
+    );
+    this.mqttCache.delete(t.uid);
+    return {
+      added: fresh.length,
+      existing: had.size,
+      notInstalledYet: fresh.filter((d) => !known.has(d)),
+      invalid,
+    };
+  }
+
+  async adminRemoveDevice(assignmentId: string) {
+    if (!Types.ObjectId.isValid(assignmentId))
+      throw new NotFoundException('Không tìm thấy');
+    const a = await this.assignModel
+      .findByIdAndDelete(assignmentId)
+      .lean()
+      .exec();
+    if (!a) throw new NotFoundException('Không tìm thấy');
+    this.mqttCache.delete(a.technicianUid);
+    return { removed: true };
+  }
+}

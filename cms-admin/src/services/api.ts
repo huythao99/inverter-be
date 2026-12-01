@@ -829,3 +829,51 @@ export const getRolloutDevices = (
     `/esp-rollouts/${id}/devices`,
     { params }
   );
+
+// ---- Kỹ thuật viên (technician role) ----------------------------------------
+export type TechnicianLevel = 'view' | 'control';
+export interface CmsTechnician {
+  id: string;
+  uid: string;
+  email: string | null;
+  name: string | null;
+  phone: string | null;
+  maxDevices: number;
+  level: TechnicianLevel;
+  active: boolean;
+  note: string | null;
+  createdBy: string | null;
+  createdAt: string | null;
+  used: number;
+}
+export interface CmsTechnicianDevice {
+  assignmentId: string;
+  deviceId: string;
+  note: string | null;
+  /** null: not added to any account yet (sold, not installed). */
+  ownerUid: string | null;
+  ownerEmail: string | null;
+  kind: 'inverter' | 'charger' | 'hybrid' | null;
+  deviceName: string | null;
+}
+export const getTechnicians = () => api.get<CmsTechnician[]>('/technicians');
+export const createTechnician = (body: {
+  email: string;
+  name?: string;
+  phone?: string;
+  maxDevices?: number;
+  level?: TechnicianLevel;
+  note?: string;
+}) => api.post<CmsTechnician>('/technicians', body);
+export const updateTechnician = (
+  id: string,
+  body: Partial<{ name: string; phone: string; maxDevices: number; level: TechnicianLevel; active: boolean; note: string }>,
+) => api.patch<CmsTechnician>(`/technicians/${id}`, body);
+export const deleteTechnician = (id: string) => api.delete(`/technicians/${id}`);
+export const getTechnicianDevices = (id: string) => api.get<CmsTechnicianDevice[]>(`/technicians/${id}/devices`);
+export const addTechnicianDevices = (id: string, body: { ids: string; note?: string }) =>
+  api.post<{ added: number; existing: number; notInstalledYet: string[]; invalid: string[] }>(
+    `/technicians/${id}/devices`,
+    body,
+  );
+export const removeTechnicianDevice = (assignmentId: string) => api.delete(`/technicians/devices/${assignmentId}`);

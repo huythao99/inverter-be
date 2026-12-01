@@ -53,6 +53,26 @@ export function auditCtx(
     else if (/mozilla/i.test(ua)) source = 'web';
     else source = 'api';
   }
+  // Change made by a technician on a customer's device: req.user.uid is the
+  // owner's, the audit names the technician.
+  const tech = (
+    req as Request & {
+      user?: { technicianUid?: string; technicianEmail?: string | null };
+    }
+  ).user;
+  if (tech?.technicianUid) {
+    return {
+      source,
+      actor: tech.technicianUid,
+      actorLabel:
+        `Kỹ thuật viên: ${tech.technicianEmail ?? tech.technicianUid}`.slice(
+          0,
+          200,
+        ),
+      ip: clientIp(req),
+      userAgent: ua ? ua.slice(0, 200) : null,
+    };
+  }
   return {
     source,
     actor: opts.actor ?? null,

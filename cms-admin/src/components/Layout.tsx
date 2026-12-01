@@ -11,6 +11,7 @@ import {
   Menu,
   X,
   HeartPulse,
+  UserCheck,
 } from 'lucide-react';
 
 const Layout: React.FC = () => {
@@ -37,6 +38,7 @@ const Layout: React.FC = () => {
       label: 'Firmware',
       match: ['/esp-firmware', '/stm-firmware', '/beta-firmware', '/rollout'],
     },
+    { to: '/technicians', icon: UserCheck, label: 'Kỹ thuật viên', match: ['/technicians'] },
     { to: '/blacklist', icon: ShieldOff, label: 'Danh sách chặn', match: ['/blacklist'] },
     { to: '/settings', icon: Settings, label: 'Cài đặt', match: ['/settings'] },
   ];

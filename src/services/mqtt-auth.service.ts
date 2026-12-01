@@ -1,5 +1,6 @@
 import { Injectable, Logger, OnModuleInit, Optional } from '@nestjs/common';
 import { DeviceViewerService } from './device-viewer.service';
+import { TechnicianService } from './technician.service';
 import {
   HASS_STATE_ROOT,
   hassEnabled,
@@ -74,6 +75,7 @@ export class MqttAuthService implements OnModuleInit {
     private mqttCredentialModel: Model<MqttCredentialDocument>,
     private configService: ConfigService,
     @Optional() private readonly deviceViewers?: DeviceViewerService,
+    @Optional() private readonly technicians?: TechnicianService,
   ) {
     this.encryptionKey = this.configService.get<string>(
       'MQTT_AUTH_SECRET',
@@ -624,6 +626,14 @@ export class MqttAuthService implements OnModuleInit {
       if (kind === 'app' && this.deviceViewers) {
         const shared = await this.deviceViewers.mqttPrefixesFor(userId);
         const hit = shared.some((p) =>
+          p.endsWith('/') ? topic.startsWith(p) : topic === p,
+        );
+        if (hit && !topic.includes('#') && !topic.includes('+')) return true;
+      }
+      // Devices this (app) account services as a technician: same rule, read only.
+      if (kind === 'app' && this.technicians) {
+        const watched = await this.technicians.mqttPrefixesFor(userId);
+        const hit = watched.some((p) =>
           p.endsWith('/') ? topic.startsWith(p) : topic === p,
         );
         if (hit && !topic.includes('#') && !topic.includes('+')) return true;
