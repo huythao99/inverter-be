@@ -176,13 +176,23 @@ export class UserHybridController {
     @Param('deviceId') deviceId: string,
   ) {
     await this.assertOwned(user.uid, deviceId);
-    return (
-      (await this.data.findLatest(user.uid, deviceId)) ?? {
-        userId: user.uid,
-        deviceId,
-        status: 'offline',
-      }
-    );
+    const [d, s] = await Promise.all([
+      this.data.findLatest(user.uid, deviceId),
+      this.settings.get(user.uid, deviceId),
+    ]);
+    // Hourly schedule (§14) for the overview: on/off, version and slot times;
+    // `sched` (the ESP32's $SCHED) says which slot runs.
+    const hourly = s.hourly
+      ? {
+          en: s.hourly.en,
+          ver: s.hourly.ver,
+          slots: s.hourly.slots.map((k) => ({ from: k.from, to: k.to })),
+        }
+      : null;
+    return {
+      ...(d ?? { userId: user.uid, deviceId, status: 'offline' }),
+      hourly,
+    };
   }
 
   /**
