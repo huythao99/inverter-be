@@ -1,6 +1,6 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { EventEmitter2 } from '@nestjs/event-emitter';
+import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 import { Model } from 'mongoose';
 import {
   HybridSetRequest,
@@ -21,6 +21,14 @@ import {
   parseHybridAdvSet,
   parseHybridPatch,
 } from '../constants/hybrid.constants';
+import {
+  HourlyLimits,
+  HybridHourlySchedule,
+  hourlyAuditText,
+  hourlyCommand,
+  parseHourlyInput,
+} from '../constants/hybrid-schedule';
+import { parseHinvlfFrame } from './hybrid-data.service';
 
 export interface HybridSettingView {
   userId: string;
@@ -32,7 +40,12 @@ export interface HybridSettingView {
   /** Last saved change (sent once to the device). */
   request?: HybridSetRequest | null;
   updatedAt: Date | null;
+  /** Hourly PMAX / VEXP schedule (§14), null = never set. */
+  hourly?: HybridHourlySchedule | null;
 }
+
+/** Re-send a schedule to a device reporting another version at most this often. */
+const HOURLY_RESEND_MS = 60_000;
 
 /** A saved change counts as "on its way" this long without a newer $CFG. */
 const REQUEST_PENDING_MS = 3 * 60_000;
@@ -70,6 +83,10 @@ export function hybridOpenRequest(
  */
 @Injectable()
 export class HybridSettingService {
+  private readonly logger = new Logger(HybridSettingService.name);
+  /** uid|dev -> last re-send of the schedule. */
+  private readonly hourlyResentAt = new Map<string, number>();
+
   constructor(
     @InjectModel(HybridSetting.name)
     private readonly model: Model<HybridSettingDocument>,
@@ -91,6 +108,7 @@ export class HybridSettingService {
       set: hybridSetBody(config),
       request: doc?.request ?? null,
       updatedAt: doc?.updatedAt ?? null,
+      hourly: doc?.hourly ?? null,
     };
   }
 
@@ -107,6 +125,7 @@ export class HybridSettingService {
     ctx?: AuditContext,
     fw?: string | null,
     cfgAt?: Date | string | null,
+    sys?: number,
   ): Promise<HybridSettingView> {
     const { patch, errors: parseErrors } = parseHybridPatch(input);
     if (parseErrors.length) {
@@ -119,6 +138,21 @@ export class HybridSettingService {
       throw new BadRequestException('Không có tham số nào để lưu');
     }
     const before = await this.get(userId, deviceId);
+    // §14: while the hourly schedule runs, PMAX / VEXP belong to it (the ESP32
+    // would put them back within a minute anyway).
+    if (before.hourly?.en) {
+      const keys = (['PMAX', 'VEXP'] as const).filter((k) => k in patch);
+      if (keys.length) {
+        throw new BadRequestException({
+          message:
+            'Đang chạy lịch theo giờ: sửa Công suất tối đa / Mức giữ áp pin trong trang Lịch',
+          errors: keys.map((key) => ({
+            key,
+            message: 'Theo lịch — sửa trong trang Lịch theo giờ',
+          })),
+        });
+      }
+    }
     // The machine's $CFG is the truth (it can be changed on the machine);
     // the stored config only when no $CFG has been seen yet.
     // Per-parameter "Áp dụng" (STM32 5.4.30 UI): a change the machine has not
@@ -128,7 +162,7 @@ export class HybridSettingService {
     const base = cfg
       ? { ...hybridConfigFromCfg(cfg), ...(open?.config ?? {}) }
       : { ...before.config };
-    const limits = { VCV: num(cfg?.VCV), VBMAX: num(cfg?.VBMAX), fw };
+    const limits = { VCV: num(cfg?.VCV), VBMAX: num(cfg?.VBMAX), fw, sys };
     const { changes, errors } = mergeHybridConfig(base, patch, limits);
     if (errors.length) {
       throw new BadRequestException({
@@ -255,6 +289,94 @@ export class HybridSettingService {
     await this.mqtt.emitHybridRawLog(userId, deviceId, m);
     this.audit(ctx, userId, deviceId, 'command', null, `RAWLOG ${m}`);
     return { minutes: m, until: m ? new Date(Date.now() + m * 60_000) : null };
+  }
+
+  /**
+   * Save the hourly schedule (§14) and send it to the device. Turning it off
+   * makes the ESP32 put the defaults back and $CMD,SAVE them once.
+   */
+  async saveHourly(
+    userId: string,
+    deviceId: string,
+    input: unknown,
+    limits: HourlyLimits,
+    ctx?: AuditContext,
+  ): Promise<HybridHourlySchedule> {
+    const { value, errors } = parseHourlyInput(input, limits);
+    if (!value) {
+      throw new BadRequestException({
+        message: 'Lịch không hợp lệ',
+        errors,
+      });
+    }
+    const before = await this.get(userId, deviceId);
+    const hourly: HybridHourlySchedule = {
+      ...value,
+      ver: (before.hourly?.ver ?? 0) + 1,
+      updatedAt: new Date(),
+    };
+    await this.model
+      .updateOne(
+        { userId, deviceId },
+        { $set: { hourly }, $setOnInsert: { config: {} } },
+        { upsert: true },
+      )
+      .exec();
+    await this.mqtt
+      .emitHybridSchedule(userId, deviceId, hourlyCommand(hourly))
+      .catch(() => {});
+    this.hourlyResentAt.set(`${userId}|${deviceId}`, Date.now());
+    this.events.emit(AUDIT_EVENT, {
+      ctx: ctx ?? { source: 'system' },
+      userId,
+      deviceId,
+      kind: 'hybrid',
+      action: 'schedule',
+      before: before.hourly ? hourlyAuditText(before.hourly) : null,
+      after: hourlyAuditText(hourly),
+    } satisfies AuditEvent);
+    return hourly;
+  }
+
+  /**
+   * The ESP32 reports the schedule version it runs ($SCHED, on change and
+   * every 10 min). Another version than ours (it was offline when the
+   * customer saved, or was reset): send ours again. A device still running
+   * a schedule nobody here owns (removed and added again): turn it off.
+   */
+  @OnEvent('hybrid.data.received')
+  async onDeviceSchedule(payload: {
+    userId: string;
+    deviceId: string;
+    data?: Record<string, unknown>;
+  }): Promise<void> {
+    const raw = typeof payload.data?.raw === 'string' ? payload.data.raw : '';
+    const frame = parseHinvlfFrame(raw);
+    if (frame?.type !== 'SCHED') return;
+    const { userId, deviceId } = payload;
+    try {
+      const key = `${userId}|${deviceId}`;
+      const at = this.hourlyResentAt.get(key) ?? 0;
+      if (Date.now() - at < HOURLY_RESEND_MS) return;
+      const devVer = Number(frame.items.VER);
+      const doc = (await this.model
+        .findOne({ userId, deviceId })
+        .select('hourly')
+        .lean()
+        .exec()) as { hourly?: HybridHourlySchedule } | null;
+      const ours = doc?.hourly;
+      let payloadOut: Record<string, unknown> | null = null;
+      if (ours && ours.ver !== devVer) payloadOut = hourlyCommand(ours);
+      else if (!ours && frame.items.EN === '1') {
+        // No defaults known here: the device keeps its own (net_mqtt.cpp).
+        payloadOut = { cmd: 'SCHED', v: (devVer || 0) + 1, en: 0 };
+      }
+      if (!payloadOut) return;
+      this.hourlyResentAt.set(key, Date.now());
+      await this.mqtt.emitHybridSchedule(userId, deviceId, payloadOut);
+    } catch (e) {
+      this.logger.warn(`hourly resend ${deviceId}: ${String(e)}`);
+    }
   }
 
   async remove(userId: string, deviceId: string): Promise<void> {

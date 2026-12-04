@@ -77,6 +77,13 @@ export class HybridData {
   @Prop({ type: SchemaTypes.Mixed })
   advResult?: HybridAdvResult;
 
+  // ESP32 hourly schedule status ($SCHED, §14): VER EN ST SLOT PMAX VEXP PEXP PK [ERR KEY].
+  @Prop({ type: SchemaTypes.Mixed })
+  sched?: Record<string, string>;
+
+  @Prop()
+  schedAt?: Date;
+
   // Counters of the last $TLM used for energy (survives a backend restart).
   @Prop({ type: SchemaTypes.Mixed, select: false })
   energyRef?: HybridEnergyRef & { at: Date };

@@ -133,6 +133,20 @@ export interface HybridLimits {
   VBMAX?: number;
   /** STM32 firmware ($INFO FW): decides the lower bound of VEXP. */
   fw?: string | null;
+  /** $ADV SYS (battery system voltage): caps PMAX / PCMAX (STM32 5.4.37). */
+  sys?: number;
+}
+
+/**
+ * STM32 5.4.37: PMAX / PCMAX cap = 6000 × min(SYS/48, 1) (SYS 12 → 1500,
+ * 24 → 3000, 36 → 4500, 48/60 → 6000). Unknown SYS: 6000 (the machine
+ * answers NAK RANGE above its real cap).
+ */
+export function hybridPowerCap(sys?: number | null): number {
+  if (sys === undefined || sys === null || !Number.isFinite(sys) || sys <= 0) {
+    return 6000;
+  }
+  return Math.round(6000 * Math.min(sys / 48, 1));
 }
 
 /**
@@ -211,16 +225,13 @@ export function validateHybridConfig(
     const v = c[k] as number | undefined;
     if (v !== undefined && (v < lo || v > hi)) e.push({ key: k, message: msg });
   };
-  range('PMAX', 500, 6000, 'Công suất tối đa 500 – 6000 W');
-  range('PCMAX', 100, 6000, 'Công suất sạc tối đa 100 – 6000 W');
+  const cap = hybridPowerCap(limits.sys);
+  const sysNote = limits.sys ? ` (pin ${limits.sys} V)` : '';
+  range('PMAX', 500, cap, `Công suất tối đa 500 – ${cap} W${sysNote}`);
+  range('PCMAX', 100, cap, `Công suất sạc tối đa 100 – ${cap} W${sysNote}`);
   range('PIMP', -500, 500, 'Công suất nhận lưới -500 – 500 W');
-  range('PCHG', 0, c.PCMAX ?? 6000, `Công suất sạc 0 – ${c.PCMAX ?? 6000} W`);
-  range(
-    'PEXP',
-    0,
-    c.PMAX ?? 6000,
-    `Công suất đẩy lưới 0 – ${c.PMAX ?? 6000} W`,
-  );
+  range('PCHG', 0, c.PCMAX ?? cap, `Công suất sạc 0 – ${c.PCMAX ?? cap} W`);
+  range('PEXP', 0, c.PMAX ?? cap, `Công suất đẩy lưới 0 – ${c.PMAX ?? cap} W`);
 
   const vbmax = limits.VBMAX;
   const vcv = limits.VCV;
@@ -254,7 +265,7 @@ export function validateHybridConfig(
     ) {
       e.push({
         key: 'VEXP',
-        message: `Áp dừng xả ${lo ?? '?'} – ${vcv ?? '?'} V`,
+        message: `Mức giữ áp pin ${lo ?? '?'} – ${vcv ?? '?'} V`,
       });
     }
   }

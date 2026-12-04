@@ -25,6 +25,9 @@ export const IST_LABEL: Record<string, string> = {
   CLOSING: 'Đóng lưới',
   GRID: 'Đã hòa lưới',
   FAULT: 'Lỗi',
+  LFMEAS: 'Đo tần số lưới',
+  HWTEST: 'Test phần cứng',
+  BYPASS: 'Bypass (tải dùng lưới trực tiếp)',
 };
 
 export const FLT_LABEL: Record<string, string> = {
@@ -41,6 +44,7 @@ export const FLT_LABEL: Record<string, string> = {
   '11': 'Máy bị khóa',
   '12': 'Sai điện áp FW',
   '13': 'Sai sản phẩm FW',
+  '14': 'F8 Hở mạch lưới',
 };
 
 export const NAK_LABEL: Record<string, string> = {
@@ -60,7 +64,7 @@ export const CONFIG_LABEL: Record<string, [string, string]> = {
   PCHG: ['CS sạc pin', 'W'],
   PEXP: ['CS đẩy lưới', 'W'],
   PIMP: ['CS nhận lưới', 'W'],
-  VEXP: ['Áp dừng xả (hòa lưới)', 'V'],
+  VEXP: ['Mức giữ áp pin (hòa lưới)', 'V'],
   VCUT: ['Pin ngắt xả (độc lập)', 'V'],
   VRES: ['Pin chạy lại (độc lập)', 'V'],
   PMAX: ['CS tối đa', 'W'],

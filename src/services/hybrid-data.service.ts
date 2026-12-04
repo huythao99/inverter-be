@@ -233,6 +233,10 @@ export class HybridDataService implements OnModuleInit, OnModuleDestroy {
       // shows or reuses stale advanced values; the next $GET,ADV refills it.
       unset.adv = '';
       unset.advAt = '';
+    } else if (frame.type === 'SCHED') {
+      // ESP32 hourly schedule status (§14), not an STM32 frame.
+      set.sched = frame.items;
+      set.schedAt = now;
     } else if (frame.type === 'ADV') {
       set.adv = frame.items;
       set.advAt = now;

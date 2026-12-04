@@ -16,6 +16,7 @@ import {
   vnDay,
   hybridEtot,
   hybridEtotDelta,
+  hybridPowerCap,
 } from './constants/hybrid.constants';
 import {
   HybridDataService,
@@ -1030,5 +1031,31 @@ describe('advanced settings (§13)', () => {
         await svc.checkAcl(`${kind}_u1`, 'hybrid/u1/H1/data', 'read'),
       ).toBe(true);
     }
+  });
+});
+
+describe('STM32 5.4.37 PMAX / PCMAX cap by SYS', () => {
+  it('caps 6000 × min(SYS/48, 1)', () => {
+    expect(hybridPowerCap(12)).toBe(1500);
+    expect(hybridPowerCap(24)).toBe(3000);
+    expect(hybridPowerCap(36)).toBe(4500);
+    expect(hybridPowerCap(48)).toBe(6000);
+    expect(hybridPowerCap(60)).toBe(6000);
+    expect(hybridPowerCap(undefined)).toBe(6000);
+  });
+
+  it('rejects PMAX above the cap of a 24 V system', () => {
+    const r = mergeHybridConfig(
+      { PMAX: 2000, PEXP: 500 },
+      { PMAX: 3500 },
+      { sys: 24 },
+    );
+    expect(r.errors.map((e) => e.key)).toContain('PMAX');
+    const ok = mergeHybridConfig(
+      { PMAX: 2000, PEXP: 500 },
+      { PMAX: 3000 },
+      { sys: 24 },
+    );
+    expect(ok.errors).toEqual([]);
   });
 });

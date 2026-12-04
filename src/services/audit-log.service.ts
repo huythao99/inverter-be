@@ -112,7 +112,7 @@ const HYBRID_LABEL: Record<string, [string, string]> = {
   PCHG: ['CS sạc pin', 'W'],
   PEXP: ['CS đẩy lưới', 'W'],
   PIMP: ['CS nhận lưới', 'W'],
-  VEXP: ['Áp dừng xả (hòa lưới)', 'V'],
+  VEXP: ['Mức giữ áp pin (hòa lưới)', 'V'],
   VCUT: ['Pin ngắt xả', 'V'],
   VRES: ['Pin chạy lại', 'V'],
   PMAX: ['CS tối đa', 'W'],
@@ -179,6 +179,8 @@ export function buildAuditSummary(
   }
   if (e.kind === 'hybrid') {
     if (e.action === 'advanced') return hybridAdvSummary(e.after);
+    // Hourly schedule (§14): already a readable line.
+    if (e.action === 'schedule') return e.after ?? 'Lịch theo giờ';
     if (e.action === 'command') {
       return HYBRID_CMD_LABEL[e.after ?? ''] ?? `Lệnh ${e.after ?? ''}`;
     }

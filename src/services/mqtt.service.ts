@@ -758,6 +758,21 @@ export class MqttService implements OnModuleInit, OnModuleDestroy {
     );
   }
 
+  // Hourly PMAX / VEXP schedule (§14). NOT retained: the device reports the
+  // version it runs ($SCHED VER) and the server re-sends when it differs, so
+  // a device that was offline gets it when it is back.
+  async emitHybridSchedule(
+    userId: string,
+    deviceId: string,
+    payload: Record<string, unknown>,
+  ): Promise<void> {
+    await this.publishWithRetain(
+      `hybrid/${userId}/${deviceId}/cmd/action`,
+      { ...payload, ts: Date.now() },
+      false,
+    );
+  }
+
   // Turn the UART debug log (hybrid/{uid}/{id}/raw) on for `minutes`
   // (0 = off). The device switches it off by itself when the time is up, so a
   // forgotten CMS tab never leaves it running. NOT retained.

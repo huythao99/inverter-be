@@ -15,6 +15,7 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Query,
   Req,
   UseGuards,
@@ -43,12 +44,25 @@ import { compareFirmwareVersions } from '../services/firmware.service';
 
 /** Between two user-triggered ESP32 updates of the same device. */
 const ESP_UPDATE_COOLDOWN_MS = 3 * 60 * 1000;
+import { HOURLY_MIN_ESP_FW, hourlySlotAt } from '../constants/hybrid-schedule';
 import {
   HYBRID_CONFIG_KEYS,
   HYBRID_READONLY_KEYS,
   hybridPendingKeys,
+  hybridPowerCap,
   vnDay,
 } from '../constants/hybrid.constants';
+
+/** Battery system (SYS, V) from $CFG, else $ADV; undefined = not read yet. */
+function hybridSys(
+  d?: {
+    cfg?: Record<string, string> | null;
+    adv?: Record<string, string> | null;
+  } | null,
+): number | undefined {
+  const n = Number(d?.cfg?.SYS ?? d?.adv?.SYS);
+  return Number.isFinite(n) && n > 0 ? n : undefined;
+}
 
 // End-user (app/web) hybrid API. Auth: Firebase JWT, like /api/user/chargers.
 @Controller('api/user/hybrids')
@@ -217,6 +231,7 @@ export class UserHybridController {
       this.ctx(req, user),
       d?.info?.FW ?? null,
       d?.cfgAt ?? null,
+      hybridSys(d),
     );
     return this.settingsView(s, d);
   }
@@ -245,6 +260,11 @@ export class UserHybridController {
       status: d?.status ?? 'offline',
       // STM32 firmware ($INFO FW): app greys out modes it can't run.
       fw: d?.info?.FW ?? null,
+      // §14: while on, PMAX / VEXP show "Theo lịch" and are locked.
+      hourly: s.hourly ? { en: s.hourly.en, ver: s.hourly.ver } : null,
+      // STM32 5.4.37: PMAX / PCMAX cap from $ADV SYS (null = SYS unknown).
+      sys: hybridSys(d) ?? null,
+      powerCap: hybridPowerCap(hybridSys(d)),
       // STM32 >= 5.4.30: "HWTEST" = hardware test on the machine (read-only).
       ist: hybridHwTestActive(d) ? 'HWTEST' : (d?.tlm?.IST ?? null),
       hwTest: hybridHwTestActive(d),
@@ -281,6 +301,101 @@ export class UserHybridController {
     await this.assertOwned(user.uid, deviceId);
     this.assertNotHwTest(await this.data.findLatest(user.uid, deviceId));
     return this.settings.command(user.uid, deviceId, cmd, this.ctx(req, user));
+  }
+
+  // ---- Hourly PMAX / VEXP schedule (§14, run by the ESP32) -----------------
+
+  /**
+   * The customer's schedule, what the device reports ($SCHED: VER ST SLOT
+   * ...), the limits to validate against (PMAX cap from SYS, VEXP between
+   * VCUT and VCV) and whether the ESP32 firmware runs schedules.
+   */
+  @Get(':deviceId/schedule')
+  @Header('Cache-Control', 'no-cache, no-store, must-revalidate')
+  async getSchedule(
+    @CurrentFirebaseUser() user: FirebaseUser,
+    @Param('deviceId') deviceId: string,
+  ) {
+    const device = await this.assertOwned(user.uid, deviceId);
+    const [s, d] = await Promise.all([
+      this.settings.get(user.uid, deviceId),
+      this.data.findLatest(user.uid, deviceId),
+    ]);
+    return this.scheduleView(s, d, device.firmwareVersion ?? null);
+  }
+
+  /** { en, def: {PMAX, VEXP}, slots: [{from:"HH:MM", to, PMAX, VEXP}] }. */
+  @Put(':deviceId/schedule')
+  async saveSchedule(
+    @CurrentFirebaseUser() user: FirebaseUser,
+    @Param('deviceId') deviceId: string,
+    @Body() body: Record<string, unknown>,
+    @Req() req: Request,
+  ) {
+    const device = await this.assertOwned(user.uid, deviceId);
+    const esp = device.firmwareVersion ?? '';
+    if (!esp || compareFirmwareVersions(esp, HOURLY_MIN_ESP_FW) < 0) {
+      throw new ConflictException({
+        code: 'ESP_FW',
+        message: `Cần cập nhật bộ điều khiển (ESP32) lên ${HOURLY_MIN_ESP_FW} để dùng lịch theo giờ`,
+      });
+    }
+    const d = await this.data.findLatest(user.uid, deviceId);
+    await this.settings.saveHourly(
+      user.uid,
+      deviceId,
+      body,
+      this.scheduleLimits(d),
+      this.ctx(req, user),
+    );
+    const s = await this.settings.get(user.uid, deviceId);
+    return this.scheduleView(s, d, esp);
+  }
+
+  private scheduleLimits(
+    d: Awaited<ReturnType<HybridDataService['findLatest']>>,
+  ) {
+    const cfg = d?.cfg;
+    const n = (v?: string) => {
+      const x = Number(v);
+      return v !== undefined && Number.isFinite(x) ? x : undefined;
+    };
+    return {
+      cap: hybridPowerCap(hybridSys(d)),
+      vcut: n(cfg?.VCUT),
+      vcv: n(cfg?.VCV),
+    };
+  }
+
+  private scheduleView(
+    s: Awaited<ReturnType<HybridSettingService['get']>>,
+    d: Awaited<ReturnType<HybridDataService['findLatest']>>,
+    espFw: string | null,
+  ) {
+    const hourly = s.hourly ?? null;
+    const status = d?.sched ?? null;
+    const now = new Date(Date.now() + 7 * 3600_000); // UTC+7 wall clock
+    const minute = now.getUTCHours() * 60 + now.getUTCMinutes();
+    return {
+      schedule: hourly,
+      // ESP32 report: ST OFF NOTIME OFFLINE LOCAL WAIT OK BUSY ERR.
+      status,
+      statusAt: d?.schedAt ?? null,
+      // The device runs exactly this version.
+      synced: !!hourly && !!status && Number(status.VER) === hourly.ver,
+      // Slot of the current time (server clock), -1 = defaults.
+      slotNow: hourly ? hourlySlotAt(hourly, minute) : -1,
+      limits: { ...this.scheduleLimits(d), sys: hybridSys(d) ?? null },
+      cfg: d?.cfg
+        ? { PMAX: d.cfg.PMAX, VEXP: d.cfg.VEXP, PEXP: d.cfg.PEXP }
+        : null,
+      src: d?.cfg?.SRC ?? d?.tlm?.SRC ?? null,
+      online: d?.status === 'online',
+      espFw,
+      supported:
+        !!espFw && compareFirmwareVersions(espFw, HOURLY_MIN_ESP_FW) >= 0,
+      minEspFw: HOURLY_MIN_ESP_FW,
+    };
   }
 
   // ---- Advanced settings menu (STM32 >= 5.4.12, protocol §13) -------------

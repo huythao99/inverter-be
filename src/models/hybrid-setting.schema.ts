@@ -1,6 +1,7 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Document, Types, SchemaTypes } from 'mongoose';
 import type { HybridConfig } from '../constants/hybrid.constants';
+import type { HybridHourlySchedule } from '../constants/hybrid-schedule';
 
 export type HybridSettingDocument = HybridSetting & Document;
 
@@ -35,6 +36,11 @@ export class HybridSetting {
   // $CMD,SAVE; the machine's $CFG is the truth afterwards).
   @Prop({ type: SchemaTypes.Mixed })
   request?: HybridSetRequest;
+
+  // Hourly PMAX / VEXP schedule (§14), run by the ESP32 (it keeps a copy in
+  // NVS and reports the version it runs in its $SCHED line).
+  @Prop({ type: SchemaTypes.Mixed })
+  hourly?: HybridHourlySchedule;
 
   @Prop({ default: Date.now })
   updatedAt: Date;
