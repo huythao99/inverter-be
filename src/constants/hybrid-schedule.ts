@@ -5,7 +5,7 @@
 
 export const HOURLY_MAX_SLOTS = 6;
 /** ESP32 firmware that runs the schedule. */
-export const HOURLY_MIN_ESP_FW = '1.3.11';
+export const HOURLY_MIN_ESP_FW = '1.3.12';
 
 export interface HybridHourlySlot {
   /** "HH:MM" local time (UTC+7). */
