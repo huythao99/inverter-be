@@ -44,6 +44,13 @@ export class OdometerAccumulatorService
   static readonly CONFIRM_DROP = 2;
   /** Smaller decreases (frames out of order) are not a drop. */
   static readonly TOLERANCE_KWH = 0.005;
+  /**
+   * Fastest a grid-tie inverter's counter can really rise between two
+   * frames (kW) + margin: a bigger rise is a corrupted UART frame (wrong
+   * digit, the ESP32 has no CRC on this format) until confirmed.
+   */
+  static readonly MAX_KW = 20;
+  static readonly JUMP_MARGIN_KWH = 0.02;
   private static readonly DAY_TTL_S = 3 * 24 * 3600;
   private static readonly STATE_TTL_S = 60 * 24 * 3600;
   private static readonly DIRTY = 'odo:dirty';
@@ -130,7 +137,22 @@ export class OdometerAccumulatorService
       };
       const step = (...args: string[]): Promise<string> =>
         client.odoStep(...args);
-      const res = await step(...keys, ...base, '0', '', '', '', '', '0');
+      const tail = [
+        String(Date.now()),
+        String(OdometerAccumulatorService.MAX_KW),
+        String(OdometerAccumulatorService.JUMP_MARGIN_KWH),
+      ];
+      const res = await step(
+        ...keys,
+        ...base,
+        '0',
+        '',
+        '',
+        '',
+        '',
+        '0',
+        ...tail,
+      );
       if (res === 'seed') {
         const seed = await this.dailyTotals.latestOdometerRecord(
           userId,
@@ -155,6 +177,7 @@ export class OdometerAccumulatorService
           keepEnergy ? String(seed.energyA) : '',
           keepEnergy ? String(seed.energyA2) : '',
           gap ? '1' : '0',
+          ...tail,
         );
       }
     } catch {
