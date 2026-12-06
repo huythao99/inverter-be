@@ -466,7 +466,37 @@ export class UserApiController {
       };
     }
 
-    return schedule || { userId: user.uid, deviceId, schedule: '' };
+    return schedule
+      ? { ...schedule, enabled: schedule.enabled !== false }
+      : { userId: user.uid, deviceId, schedule: '', enabled: true };
+  }
+
+  /** { enabled: boolean }: turn the schedule on / off (slots are kept). */
+  @Patch('devices/:deviceId/schedule/enabled')
+  async setDeviceScheduleEnabled(
+    @CurrentFirebaseUser() user: FirebaseUser,
+    @Param('deviceId') deviceId: string,
+    @Body('enabled') enabled: unknown,
+    @Req() req: Request,
+  ) {
+    if (typeof enabled !== 'boolean') {
+      throw new BadRequestException('enabled phải là true / false');
+    }
+    const device = await this.inverterDeviceService.findByUserIdAndDeviceId(
+      user.uid,
+      deviceId,
+    );
+    if (!device) {
+      throw new NotFoundException(`Device ${deviceId} not found`);
+    }
+    const updated =
+      await this.inverterScheduleService.setEnabledByUserIdAndDeviceId(
+        user.uid,
+        deviceId,
+        enabled,
+        auditCtx(req, { actor: user.uid, actorLabel: user.email ?? null }),
+      );
+    return { ...updated, enabled };
   }
 
   // Update device schedule

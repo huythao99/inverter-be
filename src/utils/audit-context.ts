@@ -81,3 +81,6 @@ export function auditCtx(
     userAgent: ua ? ua.slice(0, 200) : null,
   };
 }
+
+/** Audit before / after of the inverter schedule on / off switch ("ENABLED=1"). */
+export const SCHEDULE_ENABLED_PREFIX = 'ENABLED=';

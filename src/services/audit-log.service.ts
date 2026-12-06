@@ -4,7 +4,11 @@ import { InjectModel } from '@nestjs/mongoose';
 import { OnEvent } from '@nestjs/event-emitter';
 import { Model } from 'mongoose';
 import { AuditLog, AuditLogDocument } from '../models/audit-log.schema';
-import { AUDIT_EVENT, AuditEvent } from '../utils/audit-context';
+import {
+  AUDIT_EVENT,
+  AuditEvent,
+  SCHEDULE_ENABLED_PREFIX,
+} from '../utils/audit-context';
 import {
   BLACKLIST_OFF_VALUE,
   GRID_TIE_OFF_VALUE,
@@ -187,7 +191,15 @@ export function buildAuditSummary(
     return hybridSettingsSummary(e.before, e.after);
   }
   if (e.kind === 'charger') return chargerSummary(e.before, e.after);
-  if (e.action === 'schedule') return scheduleSummary(e.before, e.after);
+  if (e.action === 'schedule') {
+    // On / off switch (InverterScheduleService.setEnabledByUserIdAndDeviceId).
+    if (e.after?.startsWith(SCHEDULE_ENABLED_PREFIX)) {
+      return e.after === `${SCHEDULE_ENABLED_PREFIX}1`
+        ? 'Bật lập lịch'
+        : 'Tắt lập lịch (chạy theo cài đặt)';
+    }
+    return scheduleSummary(e.before, e.after);
+  }
   return inverterSettingsSummary(e.before, e.after);
 }
 

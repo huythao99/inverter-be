@@ -16,6 +16,12 @@ export class InverterSchedule {
   @Prop({ required: true })
   schedule: string;
 
+  // Schedule on / off (user switch). Off: the device gets an empty schedule
+  // and runs on its setting; the slots stay stored for when it is turned on.
+  // Absent on older records = on.
+  @Prop({ default: true })
+  enabled: boolean;
+
   @Prop({ default: Date.now })
   updatedAt: Date;
 }

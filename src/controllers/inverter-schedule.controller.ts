@@ -66,6 +66,12 @@ export class InverterScheduleController {
         };
       }
 
+      // Schedule turned off by the user: no slot, the device runs on its
+      // setting (firmware: empty schedule = none). The slots stay stored.
+      if (result && result.enabled === false) {
+        return { ...result, schedule: '', scheduleOff: true };
+      }
+
       // For ESP32 calls: values saved unpadded by older app builds ("01000",
       // blank = use the setting) are filled from the setting (the ESP32 skips
       // a slot that is not 8 digits), then the share cap is applied to each

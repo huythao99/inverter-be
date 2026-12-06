@@ -7,7 +7,12 @@ import {
 } from '../models/inverter-schedule.schema';
 import { MqttService } from './mqtt.service';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { AUDIT_EVENT, AuditContext, AuditEvent } from '../utils/audit-context';
+import {
+  AUDIT_EVENT,
+  AuditContext,
+  AuditEvent,
+  SCHEDULE_ENABLED_PREFIX,
+} from '../utils/audit-context';
 
 interface CacheEntry {
   data: InverterSchedule | null;
@@ -169,6 +174,48 @@ export class InverterScheduleService {
     }
 
     return updatedSchedule;
+  }
+
+  /**
+   * Turn the schedule on / off. The slots are kept; the device re-reads the
+   * schedule (cmd/schedule trigger) and gets an empty one while it is off.
+   */
+  async setEnabledByUserIdAndDeviceId(
+    userId: string,
+    deviceId: string,
+    enabled: boolean,
+    ctx?: AuditContext,
+  ): Promise<InverterSchedule | null> {
+    this.invalidateCache(userId, deviceId);
+    const before = await this.inverterScheduleModel
+      .findOne({ userId, deviceId }, { enabled: 1 })
+      .lean()
+      .maxTimeMS(2000)
+      .exec()
+      .catch(() => null);
+    const updated = await this.inverterScheduleModel
+      .findOneAndUpdate(
+        { userId, deviceId },
+        {
+          $set: { enabled, updatedAt: new Date() },
+          $setOnInsert: { schedule: '' },
+        },
+        { new: true, upsert: true },
+      )
+      .exec();
+    if (updated) {
+      void this.mqttService.emitSyncSchedule(userId, deviceId);
+      this.eventEmitter.emit(AUDIT_EVENT, {
+        ctx: ctx ?? { source: 'system' },
+        userId,
+        deviceId,
+        kind: 'inverter',
+        action: 'schedule',
+        before: `${SCHEDULE_ENABLED_PREFIX}${before?.enabled === false ? 0 : 1}`,
+        after: `${SCHEDULE_ENABLED_PREFIX}${enabled ? 1 : 0}`,
+      } satisfies AuditEvent);
+    }
+    return updated;
   }
 
   async deleteAll(): Promise<{ deletedCount: number }> {
