@@ -84,6 +84,14 @@ export class HybridData {
   @Prop()
   schedAt?: Date;
 
+  // BMS on CAN (Pylontech / JK PB, ESP32 >= 1.3.13): $BMS every 5 s,
+  // ST=OK SOC SOH V I T CVL CCL DCL DVL PROT ALM N REQ MFR, or ST=OFFLINE.
+  @Prop({ type: SchemaTypes.Mixed })
+  bms?: Record<string, string>;
+
+  @Prop()
+  bmsAt?: Date;
+
   // Counters of the last $TLM used for energy (survives a backend restart).
   @Prop({ type: SchemaTypes.Mixed, select: false })
   energyRef?: HybridEnergyRef & { at: Date };
