@@ -543,3 +543,51 @@ export function parseHybridAdvSet(input: Record<string, unknown>): {
     .join(',');
   return { set, errors };
 }
+
+/** One bar of the hybrid energy chart (Wh). */
+export interface HybridEnergyBar {
+  /** "YYYY-MM-DD" (days of a month) or "YYYY-MM" (months of a year). */
+  key: string;
+  edis: number;
+  echg: number;
+  eimp: number;
+  eexp: number;
+}
+
+/**
+ * Bars of the energy chart from daily rows (Wh): every day of `month`
+ * (1-12), or every month of `year` when `month` is absent. Missing days /
+ * months are zero bars, so the chart always has a full axis.
+ */
+export function hybridEnergyBars(
+  days: {
+    day: string;
+    edis: number;
+    echg: number;
+    eimp: number;
+    eexp: number;
+  }[],
+  year: number,
+  month?: number,
+): HybridEnergyBar[] {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const keys: string[] = [];
+  if (month) {
+    const n = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    for (let d = 1; d <= n; d++) keys.push(`${year}-${pad(month)}-${pad(d)}`);
+  } else {
+    for (let m = 1; m <= 12; m++) keys.push(`${year}-${pad(m)}`);
+  }
+  const bars = new Map<string, HybridEnergyBar>(
+    keys.map((key) => [key, { key, edis: 0, echg: 0, eimp: 0, eexp: 0 }]),
+  );
+  for (const d of days) {
+    const b = bars.get(month ? d.day : d.day.slice(0, 7));
+    if (!b) continue;
+    b.edis += d.edis;
+    b.echg += d.echg;
+    b.eimp += d.eimp;
+    b.eexp += d.eexp;
+  }
+  return keys.map((k) => bars.get(k)!);
+}

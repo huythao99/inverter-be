@@ -17,6 +17,7 @@ import {
   hybridEtot,
   hybridEtotDelta,
   hybridPowerCap,
+  hybridEnergyBars,
 } from './constants/hybrid.constants';
 import {
   HybridDataService,
@@ -1057,5 +1058,37 @@ describe('STM32 5.4.37 PMAX / PCMAX cap by SYS', () => {
       { sys: 24 },
     );
     expect(ok.errors).toEqual([]);
+  });
+});
+
+describe('hybrid energy chart bars', () => {
+  const days = [
+    { day: '2026-02-03', edis: 1000, echg: 500, eimp: 200, eexp: 0 },
+    { day: '2026-02-28', edis: 10, echg: 0, eimp: 0, eexp: 5 },
+    { day: '2026-03-01', edis: 7, echg: 0, eimp: 0, eexp: 0 },
+  ];
+  it('one bar per day of the month, zeros filled', () => {
+    const b = hybridEnergyBars(days, 2026, 2);
+    expect(b).toHaveLength(28);
+    expect(b[2]).toEqual({
+      key: '2026-02-03',
+      edis: 1000,
+      echg: 500,
+      eimp: 200,
+      eexp: 0,
+    });
+    expect(b[0].edis).toBe(0);
+  });
+  it('one bar per month of the year', () => {
+    const b = hybridEnergyBars(days, 2026);
+    expect(b).toHaveLength(12);
+    expect(b[1]).toEqual({
+      key: '2026-02',
+      edis: 1010,
+      echg: 500,
+      eimp: 200,
+      eexp: 5,
+    });
+    expect(b[2].edis).toBe(7);
   });
 });

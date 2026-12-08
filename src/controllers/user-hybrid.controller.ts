@@ -49,6 +49,7 @@ import {
   HYBRID_CONFIG_KEYS,
   HYBRID_READONLY_KEYS,
   hybridPendingKeys,
+  hybridEnergyBars,
   hybridPowerCap,
   vnDay,
 } from '../constants/hybrid.constants';
@@ -518,6 +519,53 @@ export class UserHybridController {
       totalAt: latest?.etotAt ?? null,
       days,
     };
+  }
+
+  /**
+   * Energy chart (Wh): ?year=YYYY&month=M -> one bar per day of that month;
+   * ?year=YYYY alone -> one bar per month of that year. Defaults: this
+   * month (Vietnam time). { year, month, bars: [{key, edis, echg, eimp,
+   * eexp}], total: {edis, echg, eimp, eexp} }.
+   */
+  @Get(':deviceId/energy/chart')
+  @Header('Cache-Control', 'no-cache, no-store, must-revalidate')
+  async energyChart(
+    @CurrentFirebaseUser() user: FirebaseUser,
+    @Param('deviceId') deviceId: string,
+    @Query('year') yearIn?: string,
+    @Query('month') monthIn?: string,
+  ) {
+    await this.assertOwned(user.uid, deviceId);
+    const today = vnDay();
+    const year = yearIn ? Number(yearIn) : Number(today.slice(0, 4));
+    const month =
+      monthIn === undefined
+        ? yearIn
+          ? undefined
+          : Number(today.slice(5, 7))
+        : Number(monthIn);
+    if (
+      !Number.isInteger(year) ||
+      year < 2020 ||
+      year > 2100 ||
+      (month !== undefined &&
+        (!Number.isInteger(month) || month < 1 || month > 12))
+    ) {
+      throw new BadRequestException('year / month không hợp lệ');
+    }
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const from = month ? `${year}-${pad(month)}-01` : `${year}-01-01`;
+    const to = month ? `${year}-${pad(month)}-31` : `${year}-12-31`;
+    const days = await this.data.energy(user.uid, deviceId, from, to);
+    const bars = hybridEnergyBars(days, year, month);
+    const total = { edis: 0, echg: 0, eimp: 0, eexp: 0 };
+    for (const b of bars) {
+      total.edis += b.edis;
+      total.echg += b.echg;
+      total.eimp += b.eimp;
+      total.eexp += b.eexp;
+    }
+    return { year, month: month ?? null, bars, total };
   }
 
   @Get(':deviceId/activity')
