@@ -606,6 +606,9 @@ export interface CmsHybridDetails {
     lastNak?: { of: string; err: string; key?: string; at: string } | null;
     status?: string;
     lastSeenAt?: string;
+    /** $BMS from the BMS on CAN (ESP32 >= 1.3.13). */
+    bms?: Record<string, string>;
+    bmsAt?: string;
   } | null;
   setting: {
     config: Record<string, string | number>;

@@ -11,6 +11,7 @@ import {
   type CmsHybridDetails,
 } from '../services/api';
 import RawLogPanel from '../components/RawLogPanel';
+import BmsCard from '../components/BmsCard';
 import StmFirmwareCard from '../components/StmFirmwareCard';
 import type { StmOtaLive } from '../components/StmFirmwareCard';
 import { parseRawLog, type RawLogLine } from '../components/raw-log';
@@ -168,10 +169,10 @@ const HybridDetail: React.FC = () => {
       const res = await setHybridRawLog(userId, deviceId, minutes);
       setRawUntil(res.data.until ? new Date(res.data.until).getTime() : null);
       setNow(Date.now());
-      pushLog({ dir: 'SYS', tag: 'RAWLOG', text: minutes ? `bật log UART ${minutes} phút` : 'tắt log UART' });
+      pushLog({ dir: 'SYS', tag: 'RAWLOG', text: minutes ? `bật log UART/CAN ${minutes} phút` : 'tắt log UART/CAN' });
     } catch (err) {
       console.error('Failed to set raw log', err);
-      alert('Không gửi được lệnh bật/tắt log UART');
+      alert('Không gửi được lệnh bật/tắt log UART/CAN');
     } finally {
       setRawBusy(false);
     }
@@ -200,6 +201,7 @@ const HybridDetail: React.FC = () => {
   };
   const [liveTlm, setLiveTlm] = useState<Record<string, string> | null>(null);
   const [liveCfg, setLiveCfg] = useState<Record<string, string> | null>(null);
+  const [liveBms, setLiveBms] = useState<{ items: Record<string, string>; at: number } | null>(null);
   const [mqttAccount, setMqttAccount] = useState<{ username: string; password: string } | null>(null);
   const clientRef = useRef<MqttClient | null>(null);
 
@@ -309,6 +311,7 @@ const HybridDetail: React.FC = () => {
       if (!f) return;
       if (f.type === 'TLM') setLiveTlm(f.items);
       if (f.type === 'CFG') setLiveCfg(f.items);
+      if (f.type === 'BMS') setLiveBms({ items: f.items, at: Date.now() });
       if (f.type === 'CFG' || f.type === 'NAK') load();
     });
 
@@ -525,7 +528,7 @@ const HybridDetail: React.FC = () => {
         </button>
         <button className={`tab ${activeTab === 'realtime' ? 'active' : ''}`} onClick={() => setActiveTab('realtime')}>
           <Radio size={18} />
-          Raw UART
+          Raw UART/CAN
           {isConnected && <span className="live-dot" />}
         </button>
       </div>
@@ -556,6 +559,11 @@ const HybridDetail: React.FC = () => {
                 ))}
               </tbody>
             </table>
+            <BmsCard
+              bms={liveBms?.items ?? details.data?.bms}
+              at={liveBms ? liveBms.at : details.data?.bmsAt ? new Date(details.data.bmsAt).getTime() : null}
+              live={!!liveBms}
+            />
           </div>
         )}
 
@@ -664,7 +672,7 @@ const HybridDetail: React.FC = () => {
         {activeTab === 'realtime' && (
           <div className="content-section">
             <div className="realtime-header">
-              <h3>Bản tin UART (raw)</h3>
+              <h3>Bản tin UART / CAN (raw)</h3>
               <span className={`status-indicator ${isConnected ? 'connected' : 'disconnected'}`}>
                 {isConnected ? 'Connected' : 'Disconnected'}
               </span>
@@ -672,7 +680,7 @@ const HybridDetail: React.FC = () => {
             <div className="rawlog-control">
               {rawActive ? (
                 <>
-                  <span className="rawlog-on">● Log UART đang bật · còn {fmtLeft((rawUntil ?? 0) - now)}</span>
+                  <span className="rawlog-on">● Log UART/CAN đang bật · còn {fmtLeft((rawUntil ?? 0) - now)}</span>
                   <button className="btn btn-secondary btn-sm" disabled={rawBusy} onClick={() => setRawLog(RAW_MINUTES)}>
                     Gia hạn {RAW_MINUTES} phút
                   </button>
@@ -683,10 +691,11 @@ const HybridDetail: React.FC = () => {
               ) : (
                 <>
                   <span className="muted">
-                    Log UART đang tắt: chỉ thấy bản tin hợp lệ (DATA). Bật để xem khung gửi/nhận, lỗi CRC, dòng bị bỏ.
+                    Log đang tắt: chỉ thấy bản tin hợp lệ (DATA, gồm $BMS). Bật để xem khung gửi/nhận UART, lỗi CRC, dòng
+                    bị bỏ, và khung CAN / lỗi CAN tới BMS (ESP32 từ 1.3.13).
                   </span>
                   <button className="btn btn-primary btn-sm" disabled={rawBusy} onClick={() => setRawLog(RAW_MINUTES)}>
-                    Bật log UART {RAW_MINUTES} phút
+                    Bật log UART/CAN {RAW_MINUTES} phút
                   </button>
                 </>
               )}

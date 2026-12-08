@@ -14,6 +14,11 @@ const TAG_COLOR: Record<string, string> = {
   UNKNOWN: '#d97706',
   SILENT: '#dc2626',
   STATUS: '#6b7280',
+  CAN: '#0d9488',
+  CANID: '#a16207',
+  CANERR: '#dc2626',
+  CANSILENT: '#dc2626',
+  CANSTAT: '#6366f1',
 };
 
 const TAG_HELP: Record<string, string> = {
@@ -27,7 +32,16 @@ const TAG_HELP: Record<string, string> = {
   UNKNOWN: 'Loại khung lạ (không gửi lên /data)',
   SILENT: 'UART im lặng',
   STATUS: 'Heartbeat của ESP32',
+  CAN: 'Khung CAN Pylontech từ BMS (byte + giá trị đã giải mã)',
+  CANID: 'Khung CAN id khác / 29-bit / RTR: BMS không nói giao thức Pylontech?',
+  CANERR: 'Lỗi CAN: bus-off, error passive, lỗi bus, hàng đợi đầy, driver không chạy',
+  CANSILENT: 'Không có khung CAN nào: kiểm tra dây CAN_H/CAN_L, GND, tốc độ 500k, giao thức CAN của JK = PYLON',
+  CANSTAT: 'Trạng thái bộ CAN của ESP32 và bộ đếm (rx, tec/rec, txfail, missed, buserr)',
 };
+
+const PROBLEM_TAGS = ['NOFRAME', 'BADCRC', 'LONG', 'UNKNOWN', 'SILENT', 'CANERR', 'CANSILENT', 'CANID'];
+/** CAN debug lines + the $BMS frames the ESP32 sends to /data. */
+const isCanLine = (l: RawLogLine) => l.tag.startsWith('CAN') || l.text.startsWith('$BMS');
 
 const fmtTime = (iso: string) => {
   const d = new Date(iso);
@@ -49,18 +63,19 @@ const RawLogPanel: React.FC<{
   const [hideTlm, setHideTlm] = useState(false);
   const [hideStatus, setHideStatus] = useState(true);
   const [onlyProblems, setOnlyProblems] = useState(false);
+  const [onlyCan, setOnlyCan] = useState(false);
 
   const shown = useMemo(() => {
     const f = filter.trim().toLowerCase();
     return lines.filter((l) => {
       if (hideTlm && l.text.startsWith('$TLM')) return false;
       if (hideStatus && l.tag === 'STATUS') return false;
-      if (onlyProblems && !['NOFRAME', 'BADCRC', 'LONG', 'UNKNOWN', 'SILENT'].some((t) => l.tag.startsWith(t)))
-        return false;
+      if (onlyProblems && !PROBLEM_TAGS.includes(l.tag.split(' ')[0])) return false;
+      if (onlyCan && !isCanLine(l)) return false;
       if (f && !`${l.dir} ${l.tag} ${l.text}`.toLowerCase().includes(f)) return false;
       return true;
     });
-  }, [lines, filter, hideTlm, hideStatus, onlyProblems]);
+  }, [lines, filter, hideTlm, hideStatus, onlyProblems, onlyCan]);
 
   const counts = useMemo(() => {
     const c: Record<string, number> = {};
@@ -104,6 +119,9 @@ const RawLogPanel: React.FC<{
         <label className="checkbox-label">
           <input type="checkbox" checked={onlyProblems} onChange={(e) => setOnlyProblems(e.target.checked)} />{' '}
           Chỉ dòng lỗi
+        </label>
+        <label className="checkbox-label">
+          <input type="checkbox" checked={onlyCan} onChange={(e) => setOnlyCan(e.target.checked)} /> Chỉ CAN / BMS
         </label>
         <button className="btn btn-secondary btn-sm" onClick={() => onPause(!paused)}>
           {paused ? <Play size={14} /> : <Pause size={14} />}
@@ -168,7 +186,8 @@ const RawLogPanel: React.FC<{
       <p className="muted" style={{ fontSize: 12, marginTop: 6 }}>
         RX = STM32 → ESP32, TX = ESP32 → STM32. Dòng DATA là khung hợp lệ đã lên /data (app/web thấy); các nhãn
         NOFRAME / BADCRC / LONG / UNKNOWN là dòng ESP32 nhận được nhưng không chuyển lên. Số trong ngoặc là độ dài
-        dòng. /raw giới hạn 10 dòng/giây.
+        dòng. Các nhãn CAN… là bus CAN tới BMS (ESP32 từ 1.3.13): CAN = khung Pylontech, CANID = khung lạ, CANERR /
+        CANSILENT = lỗi hoặc không có khung, CANSTAT = bộ đếm. /raw giới hạn 10 dòng/giây.
       </p>
     </div>
   );
