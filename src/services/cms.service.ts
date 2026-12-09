@@ -418,8 +418,9 @@ export class CmsService implements OnModuleInit {
     if (startDate || endDate) {
       if (startDate) start = this.getGMT7DateStart(new Date(startDate));
       if (endDate) {
-        end = this.getGMT7DateStart(new Date(endDate));
-        end.setHours(23, 59, 59, 999);
+        end = new Date(
+          this.getGMT7DateStart(new Date(endDate)).getTime() + 86400000 - 1,
+        );
       }
     } else {
       // Default to last 30 days
@@ -936,10 +937,10 @@ export class CmsService implements OnModuleInit {
 
   // ==================== Helpers ====================
 
+  /** 00:00 Vietnam time of the day containing `date` (as a UTC instant). */
   private getGMT7DateStart(date: Date): Date {
-    const utc = date.getTime() + date.getTimezoneOffset() * 60000;
-    const gmt7 = new Date(utc + 7 * 3600000);
-    gmt7.setHours(0, 0, 0, 0);
-    return gmt7;
+    const offset = 7 * 3600000;
+    const day = new Date(date.getTime() + offset).toISOString().slice(0, 10);
+    return new Date(new Date(`${day}T00:00:00Z`).getTime() - offset);
   }
 }

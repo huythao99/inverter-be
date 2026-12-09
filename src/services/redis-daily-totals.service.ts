@@ -4,6 +4,20 @@ import Redis from 'ioredis';
 import { RedisConfig } from '../config/redis.config';
 import { DailyTotalsService } from './daily-totals.service';
 
+const GMT7_OFFSET_MS = 7 * 3600000;
+
+/**
+ * Vietnam (GMT+7) calendar day of `date` (default now), "YYYY-MM-DD".
+ * Independent of the server / process timezone: Date.getTime() is already
+ * UTC, so only +7 h is added. (The old version also added
+ * getTimezoneOffset(): right on a UTC server, but on a server set to
+ * Asia/Ho_Chi_Minh it gave the UTC day, so 00:00-07:00 energy went to the
+ * previous day.)
+ */
+export function gmt7DateKey(date: Date = new Date()): string {
+  return new Date(date.getTime() + GMT7_OFFSET_MS).toISOString().slice(0, 10);
+}
+
 @Injectable()
 export class RedisDailyTotalsService implements OnModuleInit, OnModuleDestroy {
   private redis: Redis;
@@ -140,10 +154,7 @@ export class RedisDailyTotalsService implements OnModuleInit, OnModuleDestroy {
   }
 
   private getGMT7Date(date?: Date): string {
-    const now = date || new Date();
-    const utc = now.getTime() + now.getTimezoneOffset() * 60000;
-    const gmt7 = new Date(utc + 7 * 3600000);
-    return gmt7.toISOString().split('T')[0]; // YYYY-MM-DD
+    return gmt7DateKey(date);
   }
 
   // Resolve a device's daily value from Mongo with autoCalculate deltas applied.
@@ -741,15 +752,12 @@ export class RedisDailyTotalsService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
+  /** Next 00:00 in Vietnam, as a UTC ISO string (17:00Z). */
   private getNextMidnightGMT7(): string {
-    const now = new Date();
-    const utc = now.getTime() + now.getTimezoneOffset() * 60000;
-    const gmt7 = new Date(utc + 7 * 3600000);
-
-    // Set to next midnight
-    gmt7.setHours(24, 0, 0, 0);
-
-    return gmt7.toISOString();
+    const day = gmt7DateKey();
+    return new Date(
+      new Date(`${day}T00:00:00Z`).getTime() + 24 * 3600000 - GMT7_OFFSET_MS,
+    ).toISOString();
   }
 
   // Optimized key scanning method to replace redis.keys()
