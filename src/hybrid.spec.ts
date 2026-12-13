@@ -18,6 +18,7 @@ import {
   hybridEtotDelta,
   hybridPowerCap,
   hybridEnergyBars,
+  hybridDivider1M,
 } from './constants/hybrid.constants';
 import {
   HybridDataService,
@@ -32,6 +33,7 @@ import {
   StmFirmwareService,
   stmImageTailProduct,
   stmProductFor,
+  parseStmVersion,
 } from './services/stm-firmware.service';
 import * as crypto from 'crypto';
 
@@ -767,10 +769,16 @@ describe('hybrid board types (STM32 5.4.20+: Infineon 0x03 / UCC21550 0x04)', ()
     stmFwVersion: '5.4.20',
   };
 
-  it('picks the image family from $INFO HW (unknown HW -> Infineon)', async () => {
+  it('picks the image family from $INFO HW (no HW -> Infineon, unknown HW -> none)', async () => {
     expect(stmProductFor('hybrid', 'F303CB-LF-UCC')).toBe('hybrid-ucc');
     expect(stmProductFor('hybrid', 'F303CB-LF')).toBe('hybrid');
     expect(stmProductFor('hybrid', null)).toBe('hybrid');
+    // Battery divider 2 x 1M (5.4.40-1m): own images, never the 470k ones.
+    expect(stmProductFor('hybrid', 'F303CB-LF-1M')).toBe('hybrid-1m');
+    expect(stmProductFor('hybrid', 'f303cb-lf-ucc-1m ')).toBe('hybrid-ucc-1m');
+    expect(stmProductFor('hybrid', 'F303CB-LF-XYZ')).toBeNull();
+    expect(parseStmVersion('5.4.40-1m')?.version).toBe('5.4.40');
+    expect(parseStmVersion('5.4.40-infineon-1m')?.version).toBe('5.4.40');
     expect(stmProductFor('inverter', 'F303CB-LF-UCC')).toBe('inverter');
     const ucc = await svcFor({
       ...dev,
@@ -835,6 +843,44 @@ describe('hybrid board types (STM32 5.4.20+: Infineon 0x03 / UCC21550 0x04)', ()
     expect(() =>
       check(image(0x04), 'hybrid-ucc', { product_code: '0x03' }),
     ).toThrow(/product_code 0x03/);
+    // Battery divider 2 x 1M: 0x05 (UCC) / 0x06 (Infineon), never swapped
+    // with the 470k images, and the image must carry its code.
+    expect(() =>
+      check(image(0x05), 'hybrid-ucc-1m', {
+        product: 'hybrid-ucc-1m',
+        product_code: '0x05',
+      }),
+    ).not.toThrow();
+    expect(() => check(image(0x06), 'hybrid-1m')).not.toThrow();
+    expect(() => check(image(0x03), 'hybrid-1m')).toThrow(/Wrong board type/);
+    expect(() => check(image(0x06), 'hybrid')).toThrow(/Wrong board type/);
+    expect(() => check(image(0x05), 'hybrid-ucc')).toThrow(/Wrong board type/);
+    expect(() => check(image(null), 'hybrid-1m')).toThrow(/no product code/);
+  });
+
+  it('a board with an unknown HW is offered no image', async () => {
+    const info = await svcFor({
+      ...dev,
+      stmHw: 'F303CB-LF-NEW',
+    }).describeByUserDevice('u1', 'H1', 'hybrid');
+    expect(info.product).toBeNull();
+    expect(info.target).toBeNull();
+    expect(info.reason).toBe('no_firmware');
+  });
+});
+
+describe('battery divider 2 x 1M (STM32 5.4.40-1m)', () => {
+  it('is told by $INFO HW, else by VBMAX', () => {
+    expect(hybridDivider1M({ info: { HW: 'F303CB-LF-1M' } })).toBe(true);
+    expect(hybridDivider1M({ info: { HW: 'F303CB-LF-UCC-1M' } })).toBe(true);
+    expect(
+      hybridDivider1M({
+        info: { HW: 'F303CB-LF-UCC' },
+        cfg: { VBMAX: '69.9' },
+      }),
+    ).toBe(false);
+    expect(hybridDivider1M({ cfg: { VBMAX: '145.3' } })).toBe(true);
+    expect(hybridDivider1M(null)).toBe(false);
   });
 });
 

@@ -3,7 +3,13 @@ import { Document, Types } from 'mongoose';
 
 export type StmFirmwareDocument = StmFirmware & Document;
 
-export type StmProduct = 'inverter' | 'charger' | 'hybrid' | 'hybrid-ucc';
+export type StmProduct =
+  | 'inverter'
+  | 'charger'
+  | 'hybrid'
+  | 'hybrid-ucc'
+  | 'hybrid-1m'
+  | 'hybrid-ucc-1m';
 export const STM_PRODUCTS = [
   'inverter',
   'charger',
@@ -11,6 +17,11 @@ export const STM_PRODUCTS = [
   // Hybrid board with the UCC21550 gate driver ($INFO HW=F303CB-LF-UCC,
   // image product code 0x04). Never flashable on an Infineon board (0x03).
   'hybrid-ucc',
+  // Battery divider 2 x 1M (STM32 5.4.40-1m, PROTOCOL_HINVLF_V1 "Mạch mới"):
+  // HW F303CB-LF-1M -> 0x06, F303CB-LF-UCC-1M -> 0x05. An image of the 470k
+  // board on a 1M board reads the battery at 48 % and overcharges it.
+  'hybrid-1m',
+  'hybrid-ucc-1m',
 ] as const;
 export type StmChannel = 'stable' | 'beta';
 

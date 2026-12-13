@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { CircuitBoard, Download, Loader2, RefreshCw } from 'lucide-react';
-import { getDeviceStm, getHybridStm, triggerHybridStmUpdate, triggerStmUpdate } from '../services/api';
+import { HYBRID_BOARDS, getDeviceStm, getHybridStm, triggerHybridStmUpdate, triggerStmUpdate } from '../services/api';
 import type { DeviceStmInfo } from '../services/api';
 
 export interface StmOtaLive {
@@ -118,7 +118,8 @@ const StmFirmwareCard: React.FC<{
                 <label>Board (HW)</label>
                 <span>
                   {info.hw ?? 'chưa báo'}
-                  {info.product === 'hybrid-ucc' ? ' · UCC21550' : ' · Infineon'}
+                  {' · '}
+                  {HYBRID_BOARDS.find((b) => b.product === info.product)?.label ?? 'loại mạch lạ, chưa có firmware'}
                 </span>
               </div>
             )}

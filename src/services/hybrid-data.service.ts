@@ -30,6 +30,7 @@ import {
   vnDay,
   hybridEtot,
   hybridEtotDelta,
+  hybridDivider1M,
   type HybridEtot,
 } from '../constants/hybrid.constants';
 
@@ -316,6 +317,10 @@ export class HybridDataService implements OnModuleInit, OnModuleDestroy {
       hwTest: hybridHwTestActive(doc),
       st: doc?.tlm?.ST ?? null,
       fw: fw ?? null,
+      // Board ($INFO HW). Battery divider 2 x 1M (HW ...-1M, STM32 5.4.40-1m):
+      // measures up to 145 V, so 60 V runs unclamped and 72 V is accepted.
+      hw: doc?.info?.HW ?? null,
+      divider1m: hybridDivider1M(doc),
       // Last refusal ($NAK) of any command, e.g. "CMD LFMEAS" ERR=MODE.
       lastNak: doc?.lastNak ?? null,
     };

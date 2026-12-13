@@ -591,3 +591,21 @@ export function hybridEnergyBars(
   }
   return keys.map((k) => bars.get(k)!);
 }
+
+/**
+ * Board with the 2 x 1M battery divider ($INFO HW "F303CB-LF-1M" /
+ * "F303CB-LF-UCC-1M", STM32 5.4.40-1m): VBMAX 145.3 V instead of 69.9 V, so
+ * SYS=60 is no longer clamped (Batt max 75 V) and SYS=72 is accepted
+ * (Batt max 90 V, CV 84.75 V). VBMAX >= 100 V also tells, should HW be
+ * missing.
+ */
+export function hybridDivider1M(
+  d?: { info?: Record<string, string>; cfg?: Record<string, string> } | null,
+): boolean {
+  const hw = String(d?.info?.HW ?? '')
+    .trim()
+    .toUpperCase();
+  if (hw.endsWith('-1M')) return true;
+  const vbmax = Number(d?.cfg?.VBMAX);
+  return Number.isFinite(vbmax) && vbmax >= 100;
+}

@@ -398,7 +398,13 @@ export class UserHybridController {
       slotNow: hourly ? hourlySlotAt(hourly, minute) : -1,
       limits: { ...this.scheduleLimits(d), sys: hybridSys(d) ?? null },
       cfg: d?.cfg
-        ? { PMAX: d.cfg.PMAX, VEXP: d.cfg.VEXP, PEXP: d.cfg.PEXP }
+        ? {
+            PMAX: d.cfg.PMAX,
+            VEXP: d.cfg.VEXP,
+            PEXP: d.cfg.PEXP,
+            // STM32 5.4.38+: below VEXP, LOAD rests instead of grid charging.
+            MODE: d.cfg.MODE,
+          }
         : null,
       src: d?.cfg?.SRC ?? d?.tlm?.SRC ?? null,
       online: d?.status === 'online',

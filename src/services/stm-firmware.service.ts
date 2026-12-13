@@ -36,27 +36,41 @@ export type StmDeviceKind = 'inverter' | 'hybrid';
 
 /** STM32 $INFO HW of the hybrid board with the UCC21550 gate driver (5.4.20+). */
 export const HYBRID_UCC_HW = 'F303CB-LF-UCC';
+/**
+ * Hybrid board ($INFO HW) -> image family. Two gate drivers (Infineon /
+ * UCC21550, 5.4.20) x two battery dividers (2 x 470k / 2 x 1M, 5.4.40-1m).
+ */
+export const HYBRID_HW_PRODUCT: Record<string, StmProduct> = {
+  'F303CB-LF': 'hybrid',
+  'F303CB-LF-UCC': 'hybrid-ucc',
+  'F303CB-LF-1M': 'hybrid-1m',
+  'F303CB-LF-UCC-1M': 'hybrid-ucc-1m',
+};
 /** Product code in the image tail (byte 6) / app.json product_code. */
 const STM_PRODUCT_CODE: Partial<Record<StmProduct, number>> = {
   hybrid: 0x03,
   'hybrid-ucc': 0x04,
+  'hybrid-ucc-1m': 0x05,
+  'hybrid-1m': 0x06,
 };
 
 /**
- * Image family a board takes: hybrid boards report HW in $INFO, UCC21550
- * boards get "hybrid-ucc", every other (and unknown) hybrid the Infineon
- * "hybrid" images (as the protocol says: anything but F303CB-LF-UCC -> 0x03).
+ * Image family a board takes, chosen strictly by $INFO HW for hybrids. The
+ * old "anything but F303CB-LF-UCC -> 0x03" rule is gone (a 1M board given a
+ * 0x03 image is refused by its bootloader and would never update). No HW
+ * yet: "hybrid" (boards from before HW was reported are all Infineon 470k).
+ * An unknown HW: null, no image is offered.
  */
 export function stmProductFor(
   kind: StmDeviceKind,
   hw?: string | null,
-): StmProduct {
+): StmProduct | null {
   if (kind !== 'hybrid') return kind;
-  return String(hw ?? '')
+  const h = String(hw ?? '')
     .trim()
-    .toUpperCase() === HYBRID_UCC_HW
-    ? 'hybrid-ucc'
-    : 'hybrid';
+    .toUpperCase();
+  if (!h) return 'hybrid';
+  return HYBRID_HW_PRODUCT[h] ?? null;
 }
 
 /** Product byte of the 16-byte image tail (0xFF / no tail -> null). */
@@ -124,7 +138,8 @@ export interface StmVersion {
 export function parseStmVersion(raw: unknown): StmVersion | null {
   const text = asText(raw)?.trim().replace(/^v/i, '');
   if (!text) return null;
-  const m = /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})$/.exec(text);
+  // A build suffix ("5.4.40-1m") is dropped: the board type is the product.
+  const m = /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})(?:[-+][0-9a-z.-]+)?$/i.exec(text);
   if (!m) return null;
   const voltageCode = Number(m[2]);
   if (voltageCode < 1) return null;
@@ -193,8 +208,8 @@ export interface StmTarget {
 }
 
 export interface DeviceStmInfo {
-  /** Image family this board takes (hybrid vs hybrid-ucc by $INFO HW). */
-  product: StmProduct;
+  /** Image family this board takes (hybrids: by $INFO HW; null = unknown board). */
+  product: StmProduct | null;
   /** STM32 $INFO HW, when known. */
   hw: string | null;
   version: string | null;
@@ -526,9 +541,12 @@ export class StmFirmwareService {
         `the image itself is for product 0x${tail.toString(16).padStart(2, '0')}`,
       );
     }
-    // A UCC image must say so: before 5.4.20 the UCC build still carried 0x03.
-    if (product === 'hybrid-ucc' && tail === null) {
-      fail('the image carries no product code (UCC images need 0x04)');
+    // A UCC / 1M image must say so: before 5.4.20 the UCC build still
+    // carried 0x03, and a 1M board must never get a 470k image.
+    if (product !== 'hybrid' && tail === null) {
+      fail(
+        `the image carries no product code (${product} images need 0x0${want})`,
+      );
     }
   }
 
@@ -769,12 +787,18 @@ export class StmFirmwareService {
     } else if (!current) {
       reason = 'version_unknown';
     } else {
-      target = await this.findTarget(
-        stmProductFor(kind, device.stmHw),
-        current.major,
-        current.voltageCode,
-        this.betaFirmwareDeviceService.isBeta(device.deviceId, device.userId),
-      );
+      const fam = stmProductFor(kind, device.stmHw);
+      target = fam
+        ? await this.findTarget(
+            fam,
+            current.major,
+            current.voltageCode,
+            this.betaFirmwareDeviceService.isBeta(
+              device.deviceId,
+              device.userId,
+            ),
+          )
+        : null;
       if (!target) reason = 'no_firmware';
     }
     return {
@@ -806,11 +830,13 @@ export class StmFirmwareService {
     beta: boolean,
     limit = 10,
   ): Promise<StmRelease[]> {
-    if (info.major === null || info.voltageCode === null) return [];
+    if (info.major === null || info.voltageCode === null || !info.product) {
+      return [];
+    }
     const channels: StmChannel[] = beta ? ['stable', 'beta'] : ['stable'];
     const docs = await this.stmFirmwareModel
       .find({
-        product: info.product ?? kind,
+        product: info.product,
         major: info.major,
         voltageCode: info.voltageCode,
         enabled: true,

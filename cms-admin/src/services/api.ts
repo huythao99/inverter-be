@@ -97,7 +97,14 @@ export const setUartDebug = (id: string, minutes: number) =>
   );
 
 // ---- STM32 firmware (FOTA through the ESP32) ----
-export type StmProduct = 'inverter' | 'charger' | 'hybrid' | 'hybrid-ucc';
+export type StmProduct = 'inverter' | 'charger' | 'hybrid' | 'hybrid-ucc' | 'hybrid-1m' | 'hybrid-ucc-1m';
+/** Hybrid board of each image family ($INFO HW, image product code). */
+export const HYBRID_BOARDS: { product: StmProduct; hw: string; code: string; label: string }[] = [
+  { product: 'hybrid', hw: 'F303CB-LF', code: '0x03', label: 'Infineon' },
+  { product: 'hybrid-ucc', hw: 'F303CB-LF-UCC', code: '0x04', label: 'UCC21550' },
+  { product: 'hybrid-1m', hw: 'F303CB-LF-1M', code: '0x06', label: 'Infineon · cầu chia 1M' },
+  { product: 'hybrid-ucc-1m', hw: 'F303CB-LF-UCC-1M', code: '0x05', label: 'UCC21550 · cầu chia 1M' },
+];
 export type StmChannel = 'stable' | 'beta';
 
 export interface StmFirmware {
@@ -134,8 +141,8 @@ export interface StmTarget {
 export interface DeviceStmInfo {
   userId?: string;
   deviceId?: string;
-  /** Image family (hybrid boards: "hybrid" Infineon / "hybrid-ucc" UCC21550). */
-  product?: StmProduct;
+  /** Image family (hybrids: by $INFO HW, see HYBRID_BOARDS; null = unknown board). */
+  product?: StmProduct | null;
   /** STM32 $INFO HW, when known. */
   hw?: string | null;
   version: string | null;

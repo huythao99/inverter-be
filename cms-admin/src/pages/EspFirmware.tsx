@@ -65,7 +65,7 @@ const EspFirmware: React.FC = () => {
   const [config, setConfig] = useState<EspFirmwareConfig | null>(null);
   const [params, setParams] = useSearchParams();
   const qp = params.get('product');
-  const product: EspProduct = qp === 'charger' || qp === 'hybrid' ? qp : 'inverter';
+  const product: EspProduct = qp === 'charger' ? 'charger' : qp?.startsWith('hybrid') ? 'hybrid' : 'inverter';
   const setProduct = (p: EspProduct) =>
     setParams(
       (prev) => {

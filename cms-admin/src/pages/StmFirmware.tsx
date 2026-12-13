@@ -8,6 +8,7 @@ import {
   setStmFirmwareChannel,
   deleteStmFirmware,
 } from '../services/api';
+import { HYBRID_BOARDS } from '../services/api';
 import type { StmChannel, StmFirmware as StmFirmwareItem, StmProduct } from '../services/api';
 import {
   BatteryCharging,
@@ -48,7 +49,7 @@ const StmFirmware: React.FC = () => {
   const [params, setParams] = useSearchParams();
   const qp = params.get('product');
   const product: StmProduct =
-    qp === 'charger' || qp === 'hybrid' || qp === 'hybrid-ucc' ? qp : 'inverter';
+    qp === 'charger' || HYBRID_BOARDS.some((b) => b.product === qp) ? (qp as StmProduct) : 'inverter';
   const setProduct = (p: StmProduct) =>
     setParams(
       (prev) => {
@@ -284,8 +285,11 @@ const StmFirmware: React.FC = () => {
                 >
                   <option value="inverter">Inverter (hoà lưới)</option>
                   <option value="charger">Charger (bộ sạc)</option>
-                  <option value="hybrid">Hybrid – mạch Infineon (HW F303CB-LF, mã 0x03)</option>
-                  <option value="hybrid-ucc">Hybrid – mạch UCC21550 (HW F303CB-LF-UCC, mã 0x04, từ 5.4.20)</option>
+                  {HYBRID_BOARDS.map((b) => (
+                    <option key={b.product} value={b.product}>
+                      Hybrid – {b.label} (HW {b.hw}, mã {b.code})
+                    </option>
+                  ))}
                 </select>
               </div>
               <div className="form-group">
@@ -445,6 +449,8 @@ const StmFirmware: React.FC = () => {
             { value: 'charger', label: 'Charger', icon: BatteryCharging },
             { value: 'hybrid', label: 'Hybrid', icon: Shuffle },
             { value: 'hybrid-ucc', label: 'Hybrid UCC', icon: Shuffle },
+            { value: 'hybrid-1m', label: 'Hybrid 1M', icon: Shuffle },
+            { value: 'hybrid-ucc-1m', label: 'Hybrid UCC 1M', icon: Shuffle },
           ]}
         />
       </div>
