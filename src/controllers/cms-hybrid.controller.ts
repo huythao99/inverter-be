@@ -68,6 +68,18 @@ export class CmsHybridController {
     return this.cms.setRawLog(userId, deviceId, dto.minutes);
   }
 
+  // JK BMS over Bluetooth (ESP32 env esp32dev_jkble): { mac } pair ("" =
+  // forget), { pause: minutes } let the JK app connect.
+  @Post('devices/:userId/:deviceId/bms-ble')
+  @HttpCode(HttpStatus.OK)
+  bmsBle(
+    @Param('userId') userId: string,
+    @Param('deviceId') deviceId: string,
+    @Body() body: { mac?: unknown; pause?: unknown },
+  ) {
+    return this.cms.bmsBle(userId, deviceId, body ?? {});
+  }
+
   @Get('devices/:id')
   getDevice(@Param('id') id: string) {
     return this.cms.getDeviceById(id);

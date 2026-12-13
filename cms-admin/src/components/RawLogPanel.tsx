@@ -19,6 +19,9 @@ const TAG_COLOR: Record<string, string> = {
   CANERR: '#dc2626',
   CANSILENT: '#dc2626',
   CANSTAT: '#6366f1',
+  BLE: '#0d9488',
+  BLEERR: '#dc2626',
+  BLESTAT: '#6366f1',
 };
 
 const TAG_HELP: Record<string, string> = {
@@ -37,11 +40,15 @@ const TAG_HELP: Record<string, string> = {
   CANERR: 'Lỗi CAN: bus-off, error passive, lỗi bus, hàng đợi đầy, driver không chạy',
   CANSILENT: 'Không có khung CAN nào: kiểm tra dây CAN_H/CAN_L, GND, tốc độ 500k, giao thức CAN của JK = PYLON',
   CANSTAT: 'Trạng thái bộ CAN của ESP32 và bộ đếm (rx, tec/rec, txfail, missed, buserr)',
+  BLE: 'BMS JK qua Bluetooth: dò, ghép, kết nối, thông tin máy, số đo',
+  BLEERR: 'Lỗi Bluetooth: không thấy BMS, kết nối hỏng, mất dữ liệu',
+  BLESTAT: 'Trạng thái Bluetooth + bộ nhớ ESP32 (heap, min, blk) mỗi 30 s',
 };
 
-const PROBLEM_TAGS = ['NOFRAME', 'BADCRC', 'LONG', 'UNKNOWN', 'SILENT', 'CANERR', 'CANSILENT', 'CANID'];
+const PROBLEM_TAGS = ['NOFRAME', 'BADCRC', 'LONG', 'UNKNOWN', 'SILENT', 'CANERR', 'CANSILENT', 'CANID', 'BLEERR'];
 /** CAN debug lines + the $BMS frames the ESP32 sends to /data. */
-const isCanLine = (l: RawLogLine) => l.tag.startsWith('CAN') || l.text.startsWith('$BMS');
+const isCanLine = (l: RawLogLine) =>
+  l.tag.startsWith('CAN') || l.tag.startsWith('BLE') || l.text.startsWith('$BMS');
 
 const fmtTime = (iso: string) => {
   const d = new Date(iso);

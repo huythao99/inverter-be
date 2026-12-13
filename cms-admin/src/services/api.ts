@@ -654,6 +654,10 @@ export const setHybridRawLog = (userId: string, deviceId: string, minutes: numbe
     { minutes },
   );
 
+/** JK BMS over Bluetooth (ESP32 build esp32dev_jkble): pair / forget (mac ""), or pause N minutes. */
+export const setHybridBmsBle = (userId: string, deviceId: string, body: { mac?: string; pause?: number }) =>
+  api.post<{ mac?: string; pause?: number }>(`/hybrid/devices/${userId}/${deviceId}/bms-ble`, body);
+
 export const triggerHybridFirmwareUpdate = (id: string) =>
   api.post(`/hybrid/devices/${id}/firmware-update`, {});
 

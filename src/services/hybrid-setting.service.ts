@@ -291,6 +291,48 @@ export class HybridSettingService {
     return { minutes: m, until: m ? new Date(Date.now() + m * 60_000) : null };
   }
 
+  /** JK BMS over Bluetooth: pair / forget (mac) or pause (minutes, 0 = resume). */
+  async bmsBle(
+    userId: string,
+    deviceId: string,
+    input: { mac?: unknown; pause?: unknown },
+    ctx?: AuditContext,
+  ): Promise<{ mac?: string; pause?: number }> {
+    const body: { mac?: string; pause?: number } = {};
+    if (input.mac !== undefined) {
+      if (typeof input.mac !== 'string') {
+        throw new BadRequestException('MAC phải dạng AA:BB:CC:DD:EE:FF');
+      }
+      const mac = input.mac.trim().toUpperCase();
+      if (mac && !/^([0-9A-F]{2}:){5}[0-9A-F]{2}$/.test(mac)) {
+        throw new BadRequestException('MAC phải dạng AA:BB:CC:DD:EE:FF');
+      }
+      body.mac = mac;
+    }
+    if (input.pause !== undefined) {
+      const p = Math.round(Number(input.pause));
+      if (!Number.isFinite(p) || p < 0 || p > 60) {
+        throw new BadRequestException('pause: 0 – 60 phút');
+      }
+      body.pause = p;
+    }
+    if (body.mac === undefined && body.pause === undefined) {
+      throw new BadRequestException('mac hoặc pause');
+    }
+    await this.mqtt.emitHybridBmsBle(userId, deviceId, body);
+    this.audit(
+      ctx,
+      userId,
+      deviceId,
+      'command',
+      null,
+      body.mac !== undefined
+        ? `BMSBLE ${body.mac || 'quên'}`
+        : `BMSBLE tạm dừng ${body.pause} phút`,
+    );
+    return body;
+  }
+
   /**
    * Save the hourly schedule (§14) and send it to the device. Turning it off
    * makes the ESP32 put the defaults back and $CMD,SAVE them once.

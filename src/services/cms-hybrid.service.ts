@@ -284,6 +284,16 @@ export class CmsHybridService {
     return this.settings.rawLog(userId, deviceId, minutes);
   }
 
+  async bmsBle(
+    userId: string,
+    deviceId: string,
+    input: { mac?: unknown; pause?: unknown },
+  ) {
+    const device = await this.deviceModel.exists({ userId, deviceId }).exec();
+    if (!device) throw new NotFoundException(`Hybrid ${deviceId} not found`);
+    return this.settings.bmsBle(userId, deviceId, input);
+  }
+
   async triggerFirmwareUpdate(id: string) {
     const device = await this.byId(id);
     const { version } = this.firmware.getNewestFirmwareVersion(device.deviceId);

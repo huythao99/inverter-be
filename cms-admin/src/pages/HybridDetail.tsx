@@ -563,6 +563,8 @@ const HybridDetail: React.FC = () => {
               bms={liveBms?.items ?? details.data?.bms}
               at={liveBms ? liveBms.at : details.data?.bmsAt ? new Date(details.data.bmsAt).getTime() : null}
               live={!!liveBms}
+              userId={userId}
+              deviceId={deviceId}
             />
           </div>
         )}

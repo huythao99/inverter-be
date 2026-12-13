@@ -788,6 +788,23 @@ export class MqttService implements OnModuleInit, OnModuleDestroy {
     );
   }
 
+  /**
+   * JK BMS over Bluetooth (ESP32 env esp32dev_jkble): mac = pair with this
+   * BMS ("" = forget and scan again), pause = let go of it for N minutes so
+   * the JK phone app can connect. Other builds ignore it.
+   */
+  async emitHybridBmsBle(
+    userId: string,
+    deviceId: string,
+    body: { mac?: string; pause?: number },
+  ): Promise<void> {
+    await this.publishWithRetain(
+      `hybrid/${userId}/${deviceId}/cmd/action`,
+      { cmd: 'BMSBLE', ...body, ts: Date.now() },
+      false,
+    );
+  }
+
   async clearHybridFirmwareUpdate(
     userId: string,
     deviceId: string,
