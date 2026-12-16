@@ -48,6 +48,7 @@ describe('parseTechnicianPath', () => {
       'POST /api/user/devices/GTI1/firmware/update',
       'POST /api/user/hybrids/H1/command',
       'POST /api/user/hybrids/H1/advanced',
+      'POST /api/user/hybrids/H1/hwtest',
       'POST /api/user/hybrids/H1/stm/update',
       'PATCH /api/user/chargers/C1/settings',
     ]) {

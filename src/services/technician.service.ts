@@ -31,7 +31,7 @@ const NOT_A_DEVICE = ['firmware', 'claim'];
 /**
  * Changes a technician with "control" may make: settings, schedule,
  * grid-tie, commands, the hybrid advanced menu (still needs the machine
- * password), firmware updates, restart. Never: delete / rename / move the
+ * password), the hybrid hardware test, firmware updates, restart. Never: delete / rename / move the
  * device, its description, its sharing, its stored energy history.
  */
 const CONTROL_WRITES = [
@@ -40,6 +40,8 @@ const CONTROL_WRITES = [
   'grid-tie',
   'command',
   'advanced',
+  // Hybrid hardware test (STM32 5.4.41): start / stop.
+  'hwtest',
   'firmware',
   'stm',
   'restart',
