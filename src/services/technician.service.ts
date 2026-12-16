@@ -1,5 +1,9 @@
 import {
   BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  HttpException,
+  HttpStatus,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -15,6 +19,15 @@ import {
   TechnicianLevel,
 } from '../models/technician.schema';
 import { UserEmailService } from './user-email.service';
+import {
+  InverterData,
+  InverterDataDocument,
+} from '../models/inverter-data.schema';
+import {
+  ChargerData,
+  ChargerDataDocument,
+} from '../models/charger-data.schema';
+import { HybridData, HybridDataDocument } from '../models/hybrid-data.schema';
 
 // ---------------------------------------------------------------------------
 // Which requests a technician may make on a customer's device
@@ -142,6 +155,21 @@ export function parseDeviceIds(input: unknown): {
 }
 
 const SEEN_EVERY_MS = 10 * 60_000;
+/** Online in the list: data within this window (inverters report slower). */
+const LIST_ONLINE_MS: Record<DeviceKind, number> = {
+  inverter: 3 * 60_000,
+  charger: 60_000,
+  hybrid: 60_000,
+};
+/** Self-add attempts per technician (guessing emails / ids is slow). */
+const SELF_ADD_MAX = 20;
+const SELF_ADD_WINDOW_MS = 10 * 60_000;
+const KINDS: readonly DeviceKind[] = ['inverter', 'charger', 'hybrid'];
+const KIND_LABEL: Record<DeviceKind, string> = {
+  inverter: 'hòa lưới',
+  charger: 'bộ sạc',
+  hybrid: 'hybrid',
+};
 const MQTT_CACHE_MS = 60_000;
 
 /** One row of a technician's list; owner fields null = not installed yet. */
@@ -158,6 +186,14 @@ export interface TechnicianDeviceRow {
   deviceName: string | null;
   description: string | null;
   firmwareVersion: string | null;
+  /** Last data from the device (null = never). */
+  lastSeenAt: Date | null;
+  /** null = not installed. */
+  online: boolean | null;
+  /** Fault code the device reports now (hybrid / charger), null = none. */
+  fault: string | null;
+  /** Hybrid: locked after repeated faults. */
+  locked: boolean;
 }
 
 type DeviceRow = Pick<
@@ -173,6 +209,7 @@ type DeviceRow = Pick<
 @Injectable()
 export class TechnicianService {
   private readonly mqttCache = new Map<string, { at: number; v: string[] }>();
+  private readonly selfAddTries = new Map<string, number[]>();
 
   constructor(
     @InjectModel(Technician.name)
@@ -182,7 +219,98 @@ export class TechnicianService {
     @InjectModel(Device.name)
     private readonly deviceModel: Model<DeviceDocument>,
     private readonly emails: UserEmailService,
+    @InjectModel(InverterData.name)
+    private readonly inverterData: Model<InverterDataDocument>,
+    @InjectModel(ChargerData.name)
+    private readonly chargerData: Model<ChargerDataDocument>,
+    @InjectModel(HybridData.name)
+    private readonly hybridData: Model<HybridDataDocument>,
   ) {}
+
+  /**
+   * Live state of the listed devices, key "kind|userId|deviceId": last data,
+   * and the fault the device reports (hybrid $TLM FLT / LOCK, charger flt).
+   */
+  private async liveState(rows: DeviceRow[]) {
+    const out = new Map<
+      string,
+      { at: Date | null; fault: string | null; locked: boolean }
+    >();
+    const ids = (k: DeviceKind) => [
+      ...new Set(rows.filter((r) => r.kind === k).map((r) => r.deviceId)),
+    ];
+    const key = (k: DeviceKind, u: string, d: string) => `${k}|${u}|${d}`;
+    const [inv, chg, hyb] = await Promise.all([
+      ids('inverter').length
+        ? this.inverterData
+            .find(
+              { deviceId: { $in: ids('inverter') } },
+              { userId: 1, deviceId: 1, updatedAt: 1 },
+            )
+            .lean<{ userId: string; deviceId: string; updatedAt?: Date }[]>()
+            .exec()
+        : [],
+      ids('charger').length
+        ? this.chargerData
+            .find(
+              { deviceId: { $in: ids('charger') } },
+              { userId: 1, deviceId: 1, lastSeenAt: 1, flt: 1, st: 1 },
+            )
+            .lean<
+              {
+                userId: string;
+                deviceId: string;
+                lastSeenAt?: Date;
+                flt?: string;
+              }[]
+            >()
+            .exec()
+        : [],
+      ids('hybrid').length
+        ? this.hybridData
+            .find(
+              { deviceId: { $in: ids('hybrid') } },
+              { userId: 1, deviceId: 1, lastSeenAt: 1, tlm: 1 },
+            )
+            .lean<
+              {
+                userId: string;
+                deviceId: string;
+                lastSeenAt?: Date;
+                tlm?: Record<string, string>;
+              }[]
+            >()
+            .exec()
+        : [],
+    ]);
+    for (const d of inv)
+      out.set(key('inverter', d.userId, d.deviceId), {
+        at: d.updatedAt ?? null,
+        fault: null,
+        locked: false,
+      });
+    for (const d of chg) {
+      const f = (d.flt ?? '0').trim();
+      out.set(key('charger', d.userId, d.deviceId), {
+        at: d.lastSeenAt ?? null,
+        fault: f && f !== '0' ? f : null,
+        locked: false,
+      });
+    }
+    for (const d of hyb) {
+      const f = (d.tlm?.FLT ?? '0').trim();
+      // F1 + RFAST: retrying in 0.3 s, not a fault to show.
+      const retrying = f === '1' && Number(d.tlm?.RFAST ?? 0) > 0;
+      out.set(key('hybrid', d.userId, d.deviceId), {
+        at: d.lastSeenAt ?? null,
+        fault: f && f !== '0' && !retrying ? f : null,
+        locked: d.tlm?.LOCK === '1',
+      });
+    }
+    return {
+      get: (r: DeviceRow) => out.get(key(r.kind, r.userId, r.deviceId)),
+    };
+  }
 
   // ======================= Request check (FirebaseAuthGuard) ================
 
@@ -275,6 +403,8 @@ export class TechnicianService {
     const byId = new Map<string, DeviceRow[]>();
     for (const r of rows)
       byId.set(r.deviceId, [...(byId.get(r.deviceId) ?? []), r]);
+    const live = await this.liveState(rows);
+    const now = Date.now();
     const owners = await this.emails.ownersOf([
       ...new Set([
         ...rows.map((r) => r.userId),
@@ -304,11 +434,18 @@ export class TechnicianService {
             deviceName: null,
             description: null,
             firmwareVersion: null,
+            lastSeenAt: null,
+            online: null,
+            fault: null,
+            locked: false,
           },
         ];
       }
       return docs.map((d) => {
         const o = owners.get(d.userId);
+        const st = live.get(d);
+        const at = st?.at ? new Date(st.at) : null;
+        const online = !!at && now - at.getTime() < LIST_ONLINE_MS[d.kind];
         return {
           ...base,
           ownerUid: d.userId,
@@ -318,10 +455,124 @@ export class TechnicianService {
           deviceName: d.deviceName ?? null,
           description: d.description ?? null,
           firmwareVersion: d.firmwareVersion ?? null,
+          lastSeenAt: at,
+          online,
+          // A fault seen while offline is old news: not shown.
+          fault: online ? (st?.fault ?? null) : null,
+          locked: online && !!st?.locked,
         };
       });
     });
     return { active: t.active, level: t.level, items };
+  }
+
+  /**
+   * The technician adds a customer's device itself (web / app): device id,
+   * kind and the customer's login email. The device must already be in that
+   * account with that kind. Works at once (counts towards the quota), only
+   * for that account's unit; the CMS sees who added it and can remove it.
+   */
+  async selfAdd(
+    technicianUid: string,
+    technicianEmail: string | null,
+    body: { deviceId?: unknown; kind?: unknown; email?: unknown },
+  ) {
+    const t = await this.techModel
+      .findOne({ uid: technicianUid })
+      .lean()
+      .exec();
+    if (!t)
+      throw new ForbiddenException('Tài khoản này không phải kỹ thuật viên');
+    if (!t.active)
+      throw new ForbiddenException('Vai trò kỹ thuật viên đang bị tạm khoá');
+
+    const deviceId =
+      typeof body.deviceId === 'string' ? body.deviceId.trim() : '';
+    if (!ID_RE.test(deviceId) || deviceId.includes('-')) {
+      throw new BadRequestException({
+        message: 'Mã thiết bị không hợp lệ',
+        errors: [
+          {
+            key: 'deviceId',
+            message: 'Nhập mã thiết bị, ví dụ HybridControl0016',
+          },
+        ],
+      });
+    }
+    const kind = body.kind as DeviceKind;
+    if (!KINDS.includes(kind)) {
+      throw new BadRequestException({
+        message: 'Chọn loại thiết bị',
+        errors: [{ key: 'kind', message: 'Chọn hybrid, hòa lưới hoặc bộ sạc' }],
+      });
+    }
+    const email =
+      typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) {
+      throw new BadRequestException({
+        message: 'Email tài khoản khách không hợp lệ',
+        errors: [
+          { key: 'email', message: 'Nhập email khách dùng để đăng nhập app' },
+        ],
+      });
+    }
+
+    // Rate limit (only the lookups count, not typos caught above).
+    const now = Date.now();
+    const tries = (this.selfAddTries.get(technicianUid) ?? []).filter(
+      (x) => now - x < SELF_ADD_WINDOW_MS,
+    );
+    if (tries.length >= SELF_ADD_MAX) {
+      throw new HttpException(
+        'Thử quá nhiều lần, đợi 10 phút rồi thử lại',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+    tries.push(now);
+    this.selfAddTries.set(technicianUid, tries);
+    if (this.selfAddTries.size > 10_000) this.selfAddTries.clear();
+
+    // Same answer whether the email or the device is wrong: no way to learn
+    // which emails have an account.
+    const notFound = () =>
+      new NotFoundException(
+        `Không thấy thiết bị ${deviceId} (${KIND_LABEL[kind]}) trong tài khoản ${email}. Kiểm tra lại mã, loại và email khách đăng nhập app.`,
+      );
+    const ownerUid = await this.emails.uidForEmail(email);
+    if (!ownerUid) throw notFound();
+    const dev = await this.deviceModel
+      .findOne({ userId: ownerUid, kind, deviceId }, { _id: 1 })
+      .lean()
+      .exec();
+    if (!dev) throw notFound();
+
+    const had = await this.assignModel
+      .findOne({ technicianUid, deviceId })
+      .lean()
+      .exec();
+    if (had) {
+      if (ownerMatches(had, ownerUid)) {
+        return { added: false, deviceId, kind, ownerEmail: email };
+      }
+      throw new ConflictException(
+        `Mã ${deviceId} đã được gán cho bạn với một tài khoản khác. Liên hệ công ty để đổi.`,
+      );
+    }
+    const used = await this.assignModel.countDocuments({ technicianUid });
+    if (used >= t.maxDevices) {
+      throw new BadRequestException(
+        `Đã đủ hạn mức ${t.maxDevices} thiết bị. Liên hệ công ty để nâng hạn mức.`,
+      );
+    }
+    await this.assignModel.create({
+      technicianUid,
+      deviceId,
+      ownerUid,
+      note: 'Kỹ thuật viên tự thêm',
+      createdBy: `technician:${technicianEmail ?? technicianUid}`.slice(0, 200),
+    });
+    this.mqttCache.delete(technicianUid);
+    return { added: true, deviceId, kind, ownerEmail: email };
   }
 
   // ======================= The customer's side (read only) =================

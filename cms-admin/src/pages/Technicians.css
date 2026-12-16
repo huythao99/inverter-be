@@ -1,0 +1,403 @@
+/* Trang Kỹ thuật viên (CMS). Mọi lớp đều có tiền tố tech- để không đụng trang khác. */
+
+.tech-page {
+  max-width: 1280px;
+}
+
+.tech-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 24px;
+  margin-bottom: 20px;
+}
+.tech-header h1 {
+  font-size: 26px;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.tech-header p {
+  color: var(--text-light);
+  font-size: 14px;
+  max-width: 760px;
+}
+
+.tech-nowrap {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.tech-muted {
+  color: var(--text-light);
+  font-size: 13px;
+}
+.tech-mono {
+  font-family: 'SF Mono', Monaco, Menlo, monospace;
+  font-size: 13px;
+}
+.tech-req {
+  color: var(--danger);
+  font-weight: 600;
+}
+.tech-right {
+  text-align: right;
+}
+
+/* Thẻ */
+.tech-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+  margin-bottom: 16px;
+  overflow: hidden;
+}
+.tech-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--border);
+}
+.tech-card-head h3 {
+  font-size: 16px;
+  font-weight: 600;
+}
+.tech-card h4 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+/* Ô nhập */
+.tech-input {
+  width: 100%;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+textarea.tech-input {
+  height: auto;
+  min-height: 60px;
+  padding: 8px 10px;
+  resize: vertical;
+}
+.tech-input:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15);
+}
+/* Ô sửa trực tiếp trong bảng: trông như chữ, hiện viền khi rê / bấm vào. */
+.tech-inline {
+  height: 32px;
+  border-color: transparent;
+  background: transparent;
+  max-width: 160px;
+}
+.tech-row:hover .tech-inline,
+.tech-inline:focus {
+  border-color: #cbd5e1;
+  background: #fff;
+}
+select.tech-inline {
+  cursor: pointer;
+  padding-right: 4px;
+  min-width: 140px;
+}
+input.tech-inline:not(.tech-num) {
+  min-width: 130px;
+}
+.tech-num {
+  width: 72px;
+}
+
+.tech-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.tech-field > span {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+/* Form tạo kỹ thuật viên */
+.tech-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  padding: 20px;
+}
+.tech-span {
+  grid-column: 1 / -1;
+}
+.tech-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* Thanh tìm kiếm */
+.tech-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.tech-search {
+  position: relative;
+  flex: 0 1 320px;
+}
+.tech-search svg {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-light);
+}
+.tech-search .tech-input {
+  padding-left: 32px;
+}
+
+/* Bảng */
+.tech-table-wrap {
+  overflow-x: auto;
+}
+.tech-table {
+  width: 100%;
+  min-width: 960px;
+  border-collapse: collapse;
+}
+.tech-table-sm {
+  min-width: 600px;
+}
+.tech-table th {
+  padding: 10px 16px;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--text-light);
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+.tech-table td {
+  padding: 12px 16px;
+  vertical-align: middle;
+  border-bottom: 1px solid var(--border);
+}
+.tech-table tbody tr:last-child td {
+  border-bottom: none;
+}
+.tech-row:hover td {
+  background: #f8fafc;
+}
+.tech-row-open td {
+  background: #eff6ff !important;
+  border-bottom-color: #bfdbfe;
+}
+.tech-table-sm td {
+  padding: 9px 16px;
+  font-size: 14px;
+}
+
+.tech-person {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 220px;
+}
+.tech-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #dbeafe;
+  color: var(--primary-dark);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+.tech-person-text {
+  min-width: 0;
+}
+.tech-name {
+  font-weight: 600;
+  color: #0f172a;
+}
+.tech-note {
+  font-style: italic;
+}
+
+.tech-quota {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.tech-used {
+  font-weight: 600;
+  min-width: 20px;
+  text-align: right;
+}
+.tech-bar {
+  height: 4px;
+  width: 120px;
+  margin-top: 4px;
+  border-radius: 4px;
+  background: #e2e8f0;
+  overflow: hidden;
+}
+.tech-bar span {
+  display: block;
+  height: 100%;
+  background: var(--primary);
+}
+.tech-bar span.tech-bar-full {
+  background: var(--warning);
+}
+
+.tech-pill {
+  border: 0;
+  cursor: pointer;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.tech-pill-on {
+  background: #dcfce7;
+  color: #166534;
+}
+.tech-pill-off {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.tech-row-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.tech-danger {
+  background: var(--danger);
+  color: #fff;
+}
+
+.tech-kind {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: #f1f5f9;
+  color: #475569;
+}
+.tech-kind-hybrid {
+  background: #ede9fe;
+  color: #5b21b6;
+}
+.tech-kind-inverter {
+  background: #dbeafe;
+  color: #1e40af;
+}
+.tech-kind-charger {
+  background: #fef3c7;
+  color: #92400e;
+}
+.tech-tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  background: #f1f5f9;
+  color: #475569;
+}
+.tech-tag-self {
+  margin-left: 0;
+  background: #ecfeff;
+  color: #155e75;
+}
+
+/* Phần mở rộng: gán + danh sách máy */
+.tech-detail > td {
+  padding: 16px !important;
+  background: #f8fafc;
+}
+.tech-detail-body .tech-card {
+  margin-bottom: 12px;
+  box-shadow: none;
+}
+.tech-detail-body .tech-card:last-child {
+  margin-bottom: 0;
+}
+.tech-assign {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+}
+.tech-assign-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: end;
+}
+
+.tech-alert {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.tech-alert-ok {
+  background: #f0fdf4;
+  color: #166534;
+  border: 1px solid #bbf7d0;
+}
+.tech-alert-err {
+  background: #fef2f2;
+  color: #991b1b;
+  border: 1px solid #fecaca;
+}
+
+.tech-empty {
+  padding: 32px 16px;
+  text-align: center;
+  color: var(--text-light);
+}
+
+@media (max-width: 900px) {
+  .tech-header {
+    flex-direction: column;
+  }
+  .tech-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tech-assign-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tech-search {
+    flex: 1 1 auto;
+  }
+}

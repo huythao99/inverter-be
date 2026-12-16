@@ -9,6 +9,12 @@ import {
   TechnicianSchema,
 } from '../models/technician.schema';
 import { TechnicianService } from '../services/technician.service';
+import {
+  InverterData,
+  InverterDataSchema,
+} from '../models/inverter-data.schema';
+import { ChargerData, ChargerDataSchema } from '../models/charger-data.schema';
+import { HybridData, HybridDataSchema } from '../models/hybrid-data.schema';
 import { UserEmailService } from '../services/user-email.service';
 import {
   CmsTechnicianController,
@@ -24,6 +30,10 @@ import {
     MongooseModule.forFeature([
       { name: Technician.name, schema: TechnicianSchema },
       { name: TechnicianDevice.name, schema: TechnicianDeviceSchema },
+      // Read only: online / fault of each device in the technician's list.
+      { name: InverterData.name, schema: InverterDataSchema },
+      { name: ChargerData.name, schema: ChargerDataSchema },
+      { name: HybridData.name, schema: HybridDataSchema },
     ]),
   ],
   controllers: [TechnicianController, CmsTechnicianController],

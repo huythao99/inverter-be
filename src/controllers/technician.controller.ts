@@ -39,6 +39,19 @@ export class TechnicianController {
     return this.technicians.devices(user.uid);
   }
 
+  /**
+   * Technician adds a customer's device itself: { deviceId, kind:
+   * inverter|charger|hybrid, email: the customer's login }. The device must
+   * be in that account already; works at once.
+   */
+  @Post('devices')
+  addDevice(
+    @CurrentFirebaseUser() user: FirebaseUser,
+    @Body() body: { deviceId?: unknown; kind?: unknown; email?: unknown },
+  ) {
+    return this.technicians.selfAdd(user.uid, user.email ?? null, body ?? {});
+  }
+
   /** Customer: who services my devices (read only). */
   @Get('of-my-devices')
   @Header('Cache-Control', 'no-cache, no-store, must-revalidate')

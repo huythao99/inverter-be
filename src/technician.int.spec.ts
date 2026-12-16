@@ -10,6 +10,12 @@ import {
   TechnicianSchema,
 } from './models/technician.schema';
 import { Device } from './models/device.schema';
+import {
+  InverterData,
+  InverterDataSchema,
+} from './models/inverter-data.schema';
+import { ChargerData, ChargerDataSchema } from './models/charger-data.schema';
+import { HybridData, HybridDataSchema } from './models/hybrid-data.schema';
 import { TechnicianService } from './services/technician.service';
 import { UserEmailService } from './services/user-email.service';
 
@@ -26,7 +32,7 @@ jest.setTimeout(30000);
   let id: string;
   const emails = {
     uidForEmail: jest.fn(async (e: string) =>
-      e === 'tech@x.com' ? 'TECH' : null,
+      e === 'tech@x.com' ? 'TECH' : e === 'd@x.com' ? 'D' : null,
     ),
     ownersOf: jest.fn(
       async (uids: string[]) =>
@@ -54,6 +60,9 @@ jest.setTimeout(30000);
         MongooseModule.forFeature([
           { name: Technician.name, schema: TechnicianSchema },
           { name: TechnicianDevice.name, schema: TechnicianDeviceSchema },
+          { name: InverterData.name, schema: InverterDataSchema },
+          { name: ChargerData.name, schema: ChargerDataSchema },
+          { name: HybridData.name, schema: HybridDataSchema },
         ]),
       ],
       providers: [
@@ -290,6 +299,102 @@ jest.setTimeout(30000);
     ).toBeNull();
   });
 
+  it("technician adds a customer's device itself", async () => {
+    const add = (b: Record<string, unknown>) =>
+      svc.selfAdd('TECH', 'tech@x.com', b);
+    await expect(svc.selfAdd('NOPE', null, {})).rejects.toThrow(
+      'không phải kỹ thuật viên',
+    );
+    await expect(
+      add({ deviceId: '', kind: 'inverter', email: 'd@x.com' }),
+    ).rejects.toThrow('Mã thiết bị');
+    await expect(
+      add({ deviceId: 'GTIControl9999', kind: 'abc', email: 'd@x.com' }),
+    ).rejects.toThrow('loại');
+    await expect(
+      add({ deviceId: 'GTIControl9999', kind: 'inverter', email: 'd' }),
+    ).rejects.toThrow('Email');
+    // Wrong kind / unknown email: same answer.
+    await expect(
+      add({ deviceId: 'GTIControl9999', kind: 'hybrid', email: 'd@x.com' }),
+    ).rejects.toThrow('Không thấy thiết bị');
+    await expect(
+      add({ deviceId: 'GTIControl9999', kind: 'inverter', email: 'zz@x.com' }),
+    ).rejects.toThrow('Không thấy thiết bị');
+    expect(
+      await svc.access('TECH', 'D', 'inverter', 'GTIControl9999'),
+    ).toBeNull();
+    const r = await add({
+      deviceId: ' GTIControl9999 ',
+      kind: 'inverter',
+      email: 'D@x.com',
+    });
+    expect(r).toEqual({
+      added: true,
+      deviceId: 'GTIControl9999',
+      kind: 'inverter',
+      ownerEmail: 'd@x.com',
+    });
+    expect(await svc.access('TECH', 'D', 'inverter', 'GTIControl9999')).toBe(
+      'control',
+    );
+    expect(
+      (
+        await add({
+          deviceId: 'GTIControl9999',
+          kind: 'inverter',
+          email: 'd@x.com',
+        })
+      ).added,
+    ).toBe(false);
+    // Already assigned for another account.
+    await devices.create({
+      userId: 'D',
+      deviceId: 'HybridControl0016',
+      kind: 'hybrid',
+      deviceName: 'H16 D',
+    });
+    await expect(
+      add({ deviceId: 'HybridControl0016', kind: 'hybrid', email: 'd@x.com' }),
+    ).rejects.toThrow('tài khoản khác');
+    // Quota 5: 1380, 1381, 1382, 0016, 9999.
+    await devices.create({
+      userId: 'D',
+      deviceId: 'GTIControl8888',
+      kind: 'inverter',
+      deviceName: '8888',
+    });
+    await expect(
+      add({ deviceId: 'GTIControl8888', kind: 'inverter', email: 'd@x.com' }),
+    ).rejects.toThrow('hạn mức');
+  });
+
+  it('list shows online / fault of each device', async () => {
+    await mod.get(getModelToken(HybridData.name)).create({
+      userId: 'C_uid1',
+      deviceId: 'HybridControl0016',
+      lastSeenAt: new Date(),
+      tlm: { FLT: '4', LOCK: '1' },
+    });
+    // Raw insert: timestamps would overwrite updatedAt.
+    await mod.get(getModelToken(InverterData.name)).collection.insertOne({
+      userId: 'A',
+      deviceId: 'GTIControl1380',
+      value: 'x',
+      totalACapacity: 0,
+      totalA2Capacity: 0,
+      updatedAt: new Date(Date.now() - 10 * 60_000),
+    });
+    const items = (await svc.devices('TECH')).items;
+    const h = items.find((d) => d.deviceId === 'HybridControl0016')!;
+    expect(h).toMatchObject({ online: true, fault: '4', locked: true });
+    const g = items.find((d) => d.deviceId === 'GTIControl1380')!;
+    expect(g).toMatchObject({ online: false, fault: null });
+    expect(g.lastSeenAt).toBeInstanceOf(Date);
+    const none = items.find((d) => d.deviceId === 'GTIControl1381')!;
+    expect(none.online).toBeNull();
+  });
+
   it('view level, suspend, remove one, remove role', async () => {
     await svc.adminUpdate(id, { level: 'view' });
     expect(await svc.access('TECH', 'A', 'inverter', 'GTIControl1380')).toBe(
@@ -308,7 +413,7 @@ jest.setTimeout(30000);
       await svc.access('TECH', 'B', 'inverter', 'GTIControl1381'),
     ).toBeNull();
     const r = await svc.adminRemove(id);
-    expect(r).toEqual({ removed: true, devices: 3 });
+    expect(r).toEqual({ removed: true, devices: 4 });
     expect(await svc.me('TECH')).toEqual({ technician: false });
   });
 });
