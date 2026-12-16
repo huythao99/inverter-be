@@ -37,12 +37,15 @@ export const TechnicianSchema = SchemaFactory.createForClass(Technician);
 /**
  * One device (by id, whatever its kind and owner) a technician services.
  * Keyed by the device id, not the owner: it keeps working when the device
- * is added to an account later, or moves to another account.
+ * is added to an account later, or moves to another account. ownerUid set =
+ * only that account's device with this id (two units can share an id).
  */
 @Schema({ timestamps: true, collection: 'technician_devices' })
 export class TechnicianDevice {
   @Prop({ required: true }) technicianUid: string;
   @Prop({ required: true }) deviceId: string;
+  /** Firebase uid of the owner; null = any account that has this id. */
+  @Prop({ type: String, default: null }) ownerUid: string | null;
   /** e.g. the sales invoice / batch. */
   @Prop({ type: String, default: null }) note: string | null;
   @Prop({ type: String, default: null }) createdBy: string | null;

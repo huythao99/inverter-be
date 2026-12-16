@@ -899,6 +899,8 @@ export interface CmsTechnicianDevice {
   note: string | null;
   /** null: not added to any account yet (sold, not installed). */
   ownerUid: string | null;
+  /** Owner set on the assignment: only that account's unit (null = any account with this id). */
+  assignedOwnerUid: string | null;
   ownerEmail: string | null;
   kind: 'inverter' | 'charger' | 'hybrid' | null;
   deviceName: string | null;
@@ -918,8 +920,18 @@ export const updateTechnician = (
 ) => api.patch<CmsTechnician>(`/technicians/${id}`, body);
 export const deleteTechnician = (id: string) => api.delete(`/technicians/${id}`);
 export const getTechnicianDevices = (id: string) => api.get<CmsTechnicianDevice[]>(`/technicians/${id}/devices`);
-export const addTechnicianDevices = (id: string, body: { ids: string; note?: string }) =>
-  api.post<{ added: number; existing: number; notInstalledYet: string[]; invalid: string[] }>(
+/** owner: userId (Firebase uid) or email of the customer, when the id is shared by several units. */
+export const addTechnicianDevices = (id: string, body: { ids: string; note?: string; owner?: string }) =>
+  api.post<{
+    added: number;
+    existing: number;
+    ownerChanged: number;
+    notInstalledYet: string[];
+    notOwnedBy: string[];
+    sharedIds: string[];
+    ownerUid: string | null;
+    invalid: string[];
+  }>(
     `/technicians/${id}/devices`,
     body,
   );

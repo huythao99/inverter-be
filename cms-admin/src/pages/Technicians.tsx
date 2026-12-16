@@ -301,6 +301,7 @@ const TechnicianDevices: React.FC<{ tech: CmsTechnician; onChanged: () => void }
   const [items, setItems] = useState<CmsTechnicianDevice[] | null>(null);
   const [ids, setIds] = useState('');
   const [note, setNote] = useState('');
+  const [owner, setOwner] = useState('');
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -315,12 +316,25 @@ const TechnicianDevices: React.FC<{ tech: CmsTechnician; onChanged: () => void }
     setBusy(true);
     setMsg(null);
     try {
-      const r = (await addTechnicianDevices(tech.id, { ids, note: note.trim() || undefined })).data;
+      const r = (
+        await addTechnicianDevices(tech.id, {
+          ids,
+          note: note.trim() || undefined,
+          owner: owner.trim() || undefined,
+        })
+      ).data;
       const parts = [`Đã gán ${r.added} thiết bị`];
+      if (r.ownerChanged) parts.push(`${r.ownerChanged} đã có, đổi sang chủ máy này`);
       if (r.existing) parts.push(`${r.existing} đã có từ trước`);
       if (r.notInstalledYet.length) parts.push(`${r.notInstalledYet.length} chưa lắp (sẽ tự hiện khi khách thêm)`);
+      if (r.notOwnedBy.length)
+        parts.push(`chủ này chưa có: ${r.notOwnedBy.join(', ')} (sẽ tự hiện khi chủ này thêm)`);
+      if (r.sharedIds.length)
+        parts.push(
+          `CHÚ Ý: ${r.sharedIds.join(', ')} đang có ở nhiều tài khoản, kỹ thuật viên thấy hết. Gán lại kèm userId chủ máy để chỉ thấy đúng máy`
+        );
       if (r.invalid.length) parts.push(`bỏ qua mã sai: ${r.invalid.join(', ')}`);
-      setMsg({ ok: true, text: parts.join(' · ') });
+      setMsg({ ok: r.sharedIds.length === 0, text: parts.join(' · ') });
       setIds('');
       await load();
       onChanged();
@@ -348,6 +362,16 @@ const TechnicianDevices: React.FC<{ tech: CmsTechnician; onChanged: () => void }
             value={ids}
             onChange={(e) => setIds(e.target.value)}
             style={{ width: '100%' }}
+          />
+        </div>
+        <div className="form-group">
+          <label>Chủ máy (userId hoặc email, không bắt buộc)</label>
+          <input
+            type="text"
+            placeholder="Để trống = mọi tài khoản có mã này"
+            value={owner}
+            onChange={(e) => setOwner(e.target.value)}
+            title="Nhập khi mã thiết bị bị trùng: kỹ thuật viên chỉ thấy máy của đúng tài khoản này"
           />
         </div>
         <div className="form-group">
@@ -384,8 +408,19 @@ const TechnicianDevices: React.FC<{ tech: CmsTechnician; onChanged: () => void }
                 <td>
                   {d.ownerUid ? (
                     (d.ownerEmail ?? <span className="monospace">{d.ownerUid}</span>)
+                  ) : d.assignedOwnerUid ? (
+                    <span className="text-muted">
+                      Chủ này chưa thêm máy:{' '}
+                      {d.ownerEmail ?? <span className="monospace">{d.assignedOwnerUid}</span>}
+                    </span>
                   ) : (
                     <span className="text-muted">Chưa lắp / chưa thêm vào app</span>
+                  )}
+                  {d.assignedOwnerUid && d.ownerUid && (
+                    <span className="text-muted" title={`Chỉ máy của userId ${d.assignedOwnerUid}`}>
+                      {' '}
+                      · chỉ chủ này
+                    </span>
                   )}
                 </td>
                 <td>{d.note || <span className="text-muted">—</span>}</td>

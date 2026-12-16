@@ -83,12 +83,16 @@ export class CmsTechnicianController {
     return this.technicians.adminDevices(id);
   }
 
-  /** { ids: "GTIControl1380-1396, HybridControl0016", note? } */
+  /**
+   * { ids: "GTIControl1380-1396, HybridControl0016", note?, owner? }.
+   * owner = userId (Firebase uid) or email of the customer: only that
+   * account's unit (ids can be shared by two units).
+   */
   @Post(':id/devices')
   addDevices(
     @Request() req: { user?: { username?: string } },
     @Param('id') id: string,
-    @Body() body: { ids?: unknown; note?: unknown },
+    @Body() body: { ids?: unknown; note?: unknown; owner?: unknown },
   ) {
     return this.technicians.adminAddDevices(
       id,

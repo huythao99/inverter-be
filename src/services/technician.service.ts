@@ -83,6 +83,14 @@ export function isTechnicianLevel(v: unknown): v is TechnicianLevel {
   return (TECHNICIAN_LEVELS as readonly unknown[]).includes(v);
 }
 
+/** An assignment with an owner covers only that account's unit. */
+export function ownerMatches(
+  a: { ownerUid?: string | null },
+  ownerUid: string,
+): boolean {
+  return !a.ownerUid || a.ownerUid === ownerUid;
+}
+
 export const MAX_IDS_PER_ADD = 1000;
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 // "GTIControl1380-1396" or "GTIControl1380-GTIControl1396"; the number keeps
@@ -139,6 +147,8 @@ export interface TechnicianDeviceRow {
   assignmentId: string;
   deviceId: string;
   note: string | null;
+  /** Owner set on the assignment (null = any account with this id). */
+  assignedOwnerUid: string | null;
   ownerUid: string | null;
   ownerEmail: string | null;
   ownerName: string | null;
@@ -194,7 +204,7 @@ export class TechnicianService {
       .findOne({ technicianUid, deviceId })
       .lean()
       .exec();
-    if (!a) return null;
+    if (!a || !ownerMatches(a, ownerUid)) return null;
     const owned = await this.deviceModel.exists({
       userId: ownerUid,
       kind,
@@ -264,21 +274,29 @@ export class TechnicianService {
     for (const r of rows)
       byId.set(r.deviceId, [...(byId.get(r.deviceId) ?? []), r]);
     const owners = await this.emails.ownersOf([
-      ...new Set(rows.map((r) => r.userId)),
+      ...new Set([
+        ...rows.map((r) => r.userId),
+        ...assigns.flatMap((a) => (a.ownerUid ? [a.ownerUid] : [])),
+      ]),
     ]);
     const items = assigns.flatMap((a): TechnicianDeviceRow[] => {
-      const docs = byId.get(a.deviceId) ?? [];
+      const docs = (byId.get(a.deviceId) ?? []).filter((d) =>
+        ownerMatches(a, d.userId),
+      );
       const base = {
         assignmentId: (a._id as Types.ObjectId).toString(),
         deviceId: a.deviceId,
         note: a.note,
+        assignedOwnerUid: a.ownerUid ?? null,
       };
       if (!docs.length) {
         return [
           {
             ...base,
             ownerUid: null,
-            ownerEmail: null,
+            ownerEmail: a.ownerUid
+              ? (owners.get(a.ownerUid)?.email ?? null)
+              : null,
             ownerName: null,
             kind: null,
             deviceName: null,
@@ -313,10 +331,12 @@ export class TechnicianService {
       .lean<{ deviceId: string; kind: DeviceKind }[]>()
       .exec();
     if (!mine.length) return [];
-    const assigns = await this.assignModel
-      .find({ deviceId: { $in: mine.map((d) => d.deviceId) } })
-      .lean()
-      .exec();
+    const assigns = (
+      await this.assignModel
+        .find({ deviceId: { $in: mine.map((d) => d.deviceId) } })
+        .lean()
+        .exec()
+    ).filter((a) => ownerMatches(a, ownerUid));
     if (!assigns.length) return [];
     const techs = await this.techModel
       .find({
@@ -352,12 +372,12 @@ export class TechnicianService {
       .lean()
       .exec();
     if (t) {
-      const ids = (
-        await this.assignModel
-          .find({ technicianUid }, { deviceId: 1 })
-          .lean()
-          .exec()
-      ).map((a) => a.deviceId);
+      const assigns = await this.assignModel
+        .find({ technicianUid }, { deviceId: 1, ownerUid: 1 })
+        .lean()
+        .exec();
+      const byId = new Map(assigns.map((a) => [a.deviceId, a]));
+      const ids = [...byId.keys()];
       const docs = ids.length
         ? await this.deviceModel
             .find(
@@ -368,6 +388,8 @@ export class TechnicianService {
             .exec()
         : [];
       for (const d of docs) {
+        const a = byId.get(d.deviceId);
+        if (!a || !ownerMatches(a, d.userId)) continue;
         v.push(`${d.kind}/${d.userId}/${d.deviceId}/`);
         v.push(`devices/${d.kind}/${d.userId}/${d.deviceId}`);
       }
@@ -511,10 +533,11 @@ export class TechnicianService {
    */
   async adminAddDevices(
     id: string,
-    body: { ids?: unknown; note?: unknown },
+    body: { ids?: unknown; note?: unknown; owner?: unknown },
     admin: string | null,
   ) {
     const t = await this.byId(id);
+    const ownerUid = await this.resolveOwner(body.owner);
     const { ids, invalid } = parseDeviceIds(body.ids);
     if (!ids.length) {
       throw new BadRequestException(
@@ -523,17 +546,14 @@ export class TechnicianService {
           : 'Nhập mã thiết bị',
       );
     }
-    const had = new Set(
-      (
-        await this.assignModel
-          .find(
-            { technicianUid: t.uid, deviceId: { $in: ids } },
-            { deviceId: 1 },
-          )
-          .lean()
-          .exec()
-      ).map((a) => a.deviceId),
-    );
+    const hadDocs = await this.assignModel
+      .find(
+        { technicianUid: t.uid, deviceId: { $in: ids } },
+        { deviceId: 1, ownerUid: 1 },
+      )
+      .lean()
+      .exec();
+    const had = new Set(hadDocs.map((a) => a.deviceId));
     const fresh = ids.filter((d) => !had.has(d));
     const used = await this.assignModel.countDocuments({
       technicianUid: t.uid,
@@ -549,27 +569,77 @@ export class TechnicianService {
         fresh.map((deviceId) => ({
           technicianUid: t.uid,
           deviceId,
+          ownerUid,
           note,
           createdBy: admin,
         })),
         { ordered: false },
       );
     }
-    const known = new Set(
-      (
-        await this.deviceModel
-          .find({ deviceId: { $in: fresh } }, { deviceId: 1 })
-          .lean<{ deviceId: string }[]>()
-          .exec()
-      ).map((d) => d.deviceId),
-    );
+    // Already assigned: an owner given now replaces the old one (narrows an
+    // "any owner" assignment to the right unit, or moves it to another).
+    // Without an owner nothing changes (re-adding a range never widens an
+    // assignment; to do that, remove it and add it again).
+    const changed = ownerUid
+      ? hadDocs.filter((a) => (a.ownerUid ?? null) !== ownerUid)
+      : [];
+    if (changed.length) {
+      await this.assignModel
+        .updateMany(
+          { _id: { $in: changed.map((a) => a._id) } },
+          { $set: { ownerUid } },
+        )
+        .exec();
+    }
+    // Who has each id now: not installed yet, or several accounts with the
+    // same id (then the admin should name the owner).
+    const docs = await this.deviceModel
+      .find({ deviceId: { $in: ids } }, { deviceId: 1, userId: 1 })
+      .lean<{ deviceId: string; userId: string }[]>()
+      .exec();
+    const ownersOf = new Map<string, Set<string>>();
+    for (const d of docs) {
+      ownersOf.set(
+        d.deviceId,
+        (ownersOf.get(d.deviceId) ?? new Set()).add(d.userId),
+      );
+    }
     this.mqttCache.delete(t.uid);
     return {
       added: fresh.length,
-      existing: had.size,
-      notInstalledYet: fresh.filter((d) => !known.has(d)),
+      existing: had.size - changed.length,
+      ownerChanged: changed.length,
+      notInstalledYet: ownerUid ? [] : fresh.filter((d) => !ownersOf.has(d)),
+      // Owner given but that account has no device with this id (yet).
+      notOwnedBy: ownerUid
+        ? ids.filter((d) => !ownersOf.get(d)?.has(ownerUid))
+        : [],
+      // No owner given and several accounts have this id: all of them are
+      // visible to the technician until an owner is set.
+      sharedIds: ownerUid
+        ? []
+        : ids.filter((d) => (ownersOf.get(d)?.size ?? 0) > 1),
+      ownerUid,
       invalid,
     };
+  }
+
+  /** Owner typed in the CMS: a Firebase uid, or the account's email. */
+  private async resolveOwner(v: unknown): Promise<string | null> {
+    const s = TechnicianService.clean(v, 200);
+    if (!s) return null;
+    if (s.includes('@')) {
+      const uid = await this.emails.uidForEmail(s.toLowerCase());
+      if (!uid)
+        throw new NotFoundException(
+          'Không có tài khoản app nào dùng email này',
+        );
+      return uid;
+    }
+    if (!/^[A-Za-z0-9_-]{6,128}$/.test(s)) {
+      throw new BadRequestException('userId chủ máy không hợp lệ');
+    }
+    return s;
   }
 
   async adminRemoveDevice(assignmentId: string) {

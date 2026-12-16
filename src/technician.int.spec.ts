@@ -132,7 +132,12 @@ jest.setTimeout(30000);
     expect(r).toEqual({
       added: 4,
       existing: 0,
+      ownerChanged: 0,
       notInstalledYet: ['GTIControl1382'],
+      notOwnedBy: [],
+      // Two accounts have this id: the CMS asks for the owner.
+      sharedIds: ['HybridControl0016'],
+      ownerUid: null,
       invalid: [],
     });
     await expect(
@@ -201,6 +206,88 @@ jest.setTimeout(30000);
       }),
     ]);
     expect(await svc.ofOwner('D')).toEqual([]);
+  });
+
+  it("owner set: only that account's unit with a shared id", async () => {
+    await expect(
+      svc.adminAddDevices(
+        id,
+        { ids: 'HybridControl0016', owner: 'nobody@x.com' },
+        'admin',
+      ),
+    ).rejects.toThrow('Không có tài khoản');
+    await expect(
+      svc.adminAddDevices(
+        id,
+        { ids: 'HybridControl0016', owner: 'a b' },
+        'admin',
+      ),
+    ).rejects.toThrow('userId');
+    await devices.create({
+      userId: 'C_uid1',
+      deviceId: 'HybridControl0016',
+      kind: 'hybrid',
+      deviceName: 'H16 C1',
+    });
+    const r = await svc.adminAddDevices(
+      id,
+      { ids: 'HybridControl0016 GTIControl1381', owner: 'C_uid1' },
+      'admin',
+    );
+    // 0016 narrowed; 1381 is B's, not this owner's.
+    expect(r).toMatchObject({
+      added: 0,
+      existing: 0,
+      ownerChanged: 2,
+      notOwnedBy: ['GTIControl1381'],
+    });
+    await svc.adminAddDevices(
+      id,
+      { ids: 'GTIControl1381', owner: 'B_uid1' },
+      'admin',
+    );
+    expect(
+      await svc.access('TECH', 'C_uid1', 'hybrid', 'HybridControl0016'),
+    ).toBe('control');
+    expect(
+      await svc.access('TECH', 'A', 'hybrid', 'HybridControl0016'),
+    ).toBeNull();
+    expect(
+      await svc.access('TECH', 'C', 'hybrid', 'HybridControl0016'),
+    ).toBeNull();
+    expect(
+      await svc.access('TECH', 'B', 'inverter', 'GTIControl1381'),
+    ).toBeNull();
+    const list = await svc.devices('TECH');
+    expect(
+      list.items
+        .filter((d) => d.deviceId === 'HybridControl0016')
+        .map((d) => d.ownerUid),
+    ).toEqual(['C_uid1']);
+    // Owner set but that account has no such unit: one row, owner shown.
+    const g1381 = list.items.filter((d) => d.deviceId === 'GTIControl1381');
+    expect(g1381).toEqual([
+      expect.objectContaining({ ownerUid: null, assignedOwnerUid: 'B_uid1' }),
+    ]);
+    svc['mqttCache'].clear();
+    const mqtt = await svc.mqttPrefixesFor('TECH');
+    expect(mqtt).toContain('hybrid/C_uid1/HybridControl0016/');
+    expect(mqtt).not.toContain('hybrid/A/HybridControl0016/');
+    expect(await svc.ofOwner('A')).toEqual([
+      expect.objectContaining({
+        devices: [{ deviceId: 'GTIControl1380', kind: 'inverter' }],
+      }),
+    ]);
+    // Re-adding without an owner keeps the owner already set.
+    const again = await svc.adminAddDevices(
+      id,
+      { ids: 'HybridControl0016' },
+      'admin',
+    );
+    expect(again).toMatchObject({ existing: 1, ownerChanged: 0 });
+    expect(
+      await svc.access('TECH', 'A', 'hybrid', 'HybridControl0016'),
+    ).toBeNull();
   });
 
   it('view level, suspend, remove one, remove role', async () => {
