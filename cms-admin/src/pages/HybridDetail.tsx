@@ -12,6 +12,7 @@ import {
 } from '../services/api';
 import RawLogPanel from '../components/RawLogPanel';
 import BmsCard from '../components/BmsCard';
+import HwTestCard from '../components/HwTestCard';
 import StmFirmwareCard from '../components/StmFirmwareCard';
 import type { StmOtaLive } from '../components/StmFirmwareCard';
 import { parseRawLog, type RawLogLine } from '../components/raw-log';
@@ -566,6 +567,9 @@ const HybridDetail: React.FC = () => {
               userId={userId}
               deviceId={deviceId}
             />
+            {userId && deviceId && (
+              <HwTestCard userId={userId} deviceId={deviceId} />
+            )}
           </div>
         )}
 

@@ -186,6 +186,12 @@ export function buildAuditSummary(
     // Hourly schedule (§14): already a readable line.
     if (e.action === 'schedule') return e.after ?? 'Lịch theo giờ';
     if (e.action === 'command') {
+      const hw = /^HWTEST (\d+)$/.exec(e.after ?? '');
+      if (hw) {
+        return hw[1] === '0'
+          ? 'Dừng kiểm thử phần cứng'
+          : `Kiểm thử phần cứng (phát ${hw[1]} V)`;
+      }
       return HYBRID_CMD_LABEL[e.after ?? ''] ?? `Lệnh ${e.after ?? ''}`;
     }
     return hybridSettingsSummary(e.before, e.after);

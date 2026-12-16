@@ -16,6 +16,7 @@ import {
 } from './hybrid-setting.service';
 import { HybridFirmwareService } from './hybrid-firmware.service';
 import { hybridPendingKeys, vnDay } from '../constants/hybrid.constants';
+import { hybridHwtestView } from '../constants/hybrid-hwtest';
 
 // Online = a message within this window (same as the user API).
 const ONLINE_WINDOW_MS = 15000;
@@ -292,6 +293,29 @@ export class CmsHybridService {
     const device = await this.deviceModel.exists({ userId, deviceId }).exec();
     if (!device) throw new NotFoundException(`Hybrid ${deviceId} not found`);
     return this.settings.bmsBle(userId, deviceId, input);
+  }
+
+  /** Hardware test state (same view as the app's). */
+  async hwtest(userId: string, deviceId: string) {
+    const device = await this.deviceModel
+      .findOne({ userId, deviceId })
+      .select('firmwareVersion')
+      .lean()
+      .exec();
+    if (!device) throw new NotFoundException(`Hybrid ${deviceId} not found`);
+    const d = await this.data.findLatest(userId, deviceId);
+    return hybridHwtestView(d, device.firmwareVersion);
+  }
+
+  /** Start ({ v: 10..180 }) / stop ({ v: 0 }) the hardware test. */
+  async hwtestSet(userId: string, deviceId: string, v: unknown) {
+    const view = await this.hwtest(userId, deviceId);
+    const requestAt = new Date();
+    const r = await this.settings.hwTest(userId, deviceId, v, view, {
+      source: 'cms',
+    });
+    if (r.v !== 0) await this.data.markHwtRequest(userId, deviceId, requestAt);
+    return { ...r, requestAt };
   }
 
   async triggerFirmwareUpdate(id: string) {

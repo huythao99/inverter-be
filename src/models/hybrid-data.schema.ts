@@ -77,6 +77,21 @@ export class HybridData {
   @Prop({ type: SchemaTypes.Mixed })
   advResult?: HybridAdvResult;
 
+  // Hardware test (STM32 >= 5.4.41): last $HWT (readings every 1 s while
+  // ST=RUN, then the result), when the app last asked for a test, and the
+  // STM32 FW that answered $GET,HWT with UNSUP.
+  @Prop({ type: SchemaTypes.Mixed })
+  hwt?: Record<string, string>;
+
+  @Prop()
+  hwtAt?: Date;
+
+  @Prop()
+  hwtRequestAt?: Date;
+
+  @Prop()
+  hwtUnsupportedFw?: string;
+
   // ESP32 hourly schedule status ($SCHED, §14): VER EN ST SLOT PMAX VEXP PEXP PK [ERR KEY].
   @Prop({ type: SchemaTypes.Mixed })
   sched?: Record<string, string>;

@@ -26,7 +26,7 @@ export const IST_LABEL: Record<string, string> = {
   GRID: 'Đã hòa lưới',
   FAULT: 'Lỗi',
   LFMEAS: 'Đo tần số lưới',
-  HWTEST: 'Test phần cứng',
+  HWTEST: 'Kiểm thử phần cứng',
   BYPASS: 'Bypass (tải dùng lưới trực tiếp)',
 };
 

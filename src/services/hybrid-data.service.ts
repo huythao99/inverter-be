@@ -246,6 +246,11 @@ export class HybridDataService implements OnModuleInit, OnModuleDestroy {
       set.adv = frame.items;
       set.advAt = now;
       unset.advUnsupportedFw = '';
+    } else if (frame.type === 'HWT') {
+      // Hardware test readings / result (STM32 >= 5.4.41).
+      set.hwt = frame.items;
+      set.hwtAt = now;
+      unset.hwtUnsupportedFw = '';
     } else if (frame.type === 'ACK' && frame.words[0] === 'SETADV') {
       set.advResult = { ok: true, at: now } satisfies HybridAdvResult;
     } else if (frame.type === 'NAK' && frame.words[0] === 'SETADV') {
@@ -257,6 +262,18 @@ export class HybridDataService implements OnModuleInit, OnModuleDestroy {
       };
       if (frame.items.KEY) r.key = frame.items.KEY;
       set.advResult = r;
+    } else if (
+      frame.type === 'NAK' &&
+      frame.words[0] === 'GET' &&
+      frame.words[1] === 'HWT'
+    ) {
+      // ESP32 >= 1.3.14 forwards the $GET,HWT refusal: STM32 < 5.4.41.
+      const doc = (await this.model
+        .findOne({ userId, deviceId })
+        .select('info')
+        .lean()
+        .exec()) as { info?: Record<string, string> } | null;
+      set.hwtUnsupportedFw = doc?.info?.FW ?? '?';
     } else if (frame.type === 'NAK' && frame.words[0] === 'GET') {
       // The ESP32 forwards only the $GET,ADV refusal: STM32 without the menu.
       const doc = (await this.model
@@ -324,6 +341,18 @@ export class HybridDataService implements OnModuleInit, OnModuleDestroy {
       // Last refusal ($NAK) of any command, e.g. "CMD LFMEAS" ERR=MODE.
       lastNak: doc?.lastNak ?? null,
     };
+  }
+
+  /** A hardware test was just asked for: newer $NAK / $HWT are its outcome. */
+  async markHwtRequest(
+    userId: string,
+    deviceId: string,
+    at = new Date(),
+  ): Promise<Date> {
+    await this.model
+      .updateOne({ userId, deviceId }, { $set: { hwtRequestAt: at } })
+      .exec();
+    return at;
   }
 
   /** A $SETADV was just sent: the next ACK / NAK is its result. */

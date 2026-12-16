@@ -45,6 +45,7 @@ import { compareFirmwareVersions } from '../services/firmware.service';
 /** Between two user-triggered ESP32 updates of the same device. */
 const ESP_UPDATE_COOLDOWN_MS = 3 * 60 * 1000;
 import { HOURLY_MIN_ESP_FW, hourlySlotAt } from '../constants/hybrid-schedule';
+import { hybridHwtestView } from '../constants/hybrid-hwtest';
 import {
   HYBRID_CONFIG_KEYS,
   HYBRID_READONLY_KEYS,
@@ -295,7 +296,7 @@ export class UserHybridController {
       throw new ConflictException({
         statusCode: 409,
         code: 'HWTEST',
-        message: 'Máy đang test phần cứng, thử lại khi test xong',
+        message: 'Máy đang kiểm thử phần cứng, thử lại khi kiểm thử xong',
       });
     }
   }
@@ -312,6 +313,49 @@ export class UserHybridController {
     await this.assertOwned(user.uid, deviceId);
     this.assertNotHwTest(await this.data.findLatest(user.uid, deviceId));
     return this.settings.command(user.uid, deviceId, cmd, this.ctx(req, user));
+  }
+
+  // ---- Hardware test (STM32 >= 5.4.41, ESP32 >= 1.3.14) --------------------
+
+  /** Test state: running, live readings ($HWT), conclusion, last refusal. */
+  @Get(':deviceId/hwtest')
+  @Header('Cache-Control', 'no-cache, no-store, must-revalidate')
+  async hwtest(
+    @CurrentFirebaseUser() user: FirebaseUser,
+    @Param('deviceId') deviceId: string,
+  ) {
+    const device = await this.assertOwned(user.uid, deviceId);
+    const d = await this.data.findLatest(user.uid, deviceId);
+    return hybridHwtestView(d, device.firmwareVersion);
+  }
+
+  /**
+   * { v: 100 } start (10..180 Vrms; the ESP32 stops the machine first and
+   * runs it again after), { v: 0 } stop. Poll GET hwtest for the outcome.
+   */
+  @Post(':deviceId/hwtest')
+  @HttpCode(HttpStatus.OK)
+  async hwtestSet(
+    @CurrentFirebaseUser() user: FirebaseUser,
+    @Param('deviceId') deviceId: string,
+    @Body('v') v: unknown,
+    @Req() req: Request,
+  ) {
+    const device = await this.assertOwned(user.uid, deviceId);
+    const d = await this.data.findLatest(user.uid, deviceId);
+    const view = hybridHwtestView(d, device.firmwareVersion);
+    const requestAt = new Date();
+    const r = await this.settings.hwTest(
+      user.uid,
+      deviceId,
+      v,
+      view,
+      this.ctx(req, user),
+    );
+    if (r.v !== 0) {
+      await this.data.markHwtRequest(user.uid, deviceId, requestAt);
+    }
+    return { ...r, requestAt };
   }
 
   // ---- Hourly PMAX / VEXP schedule (§14, run by the ESP32) -----------------

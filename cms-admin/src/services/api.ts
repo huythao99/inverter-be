@@ -658,6 +658,39 @@ export const setHybridRawLog = (userId: string, deviceId: string, minutes: numbe
 export const setHybridBmsBle = (userId: string, deviceId: string, body: { mac?: string; pause?: number }) =>
   api.post<{ mac?: string; pause?: number }>(`/hybrid/devices/${userId}/${deviceId}/bms-ble`, body);
 
+/** Hardware test (STM32 >= 5.4.41, ESP32 >= 1.3.14). Same view as the app's. */
+export interface HybridHwtest {
+  stmSupported: boolean | null;
+  espSupported: boolean;
+  stmFw: string | null;
+  espFw: string | null;
+  online: boolean;
+  src: string | null;
+  st: string | null;
+  ist: string | null;
+  running: boolean;
+  hwt: Record<string, string> | null;
+  hwtAt: string | null;
+  requestAt: string | null;
+  verdict: {
+    level: 'ok' | 'warn' | 'bad' | 'info';
+    text: string;
+    ratio: number | null;
+  } | null;
+  pins: { key: string; label: string; mv: number; ok: boolean }[];
+  nak: { err: string; text: string; at: string } | null;
+}
+
+export const getHybridHwtest = (userId: string, deviceId: string) =>
+  api.get<HybridHwtest>(`/hybrid/devices/${userId}/${deviceId}/hwtest`);
+
+/** v = 10..180 V starts the test, 0 stops it. */
+export const setHybridHwtest = (userId: string, deviceId: string, v: number) =>
+  api.post<{ v: number; requestAt: string }>(
+    `/hybrid/devices/${userId}/${deviceId}/hwtest`,
+    { v },
+  );
+
 export const triggerHybridFirmwareUpdate = (id: string) =>
   api.post(`/hybrid/devices/${id}/firmware-update`, {});
 

@@ -1,4 +1,9 @@
-import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  Logger,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 import { Model } from 'mongoose';
@@ -29,6 +34,13 @@ import {
   parseHourlyInput,
 } from '../constants/hybrid-schedule';
 import { parseHinvlfFrame } from './hybrid-data.service';
+import {
+  HWTEST_MAX_V,
+  HWTEST_MIN_ESP_FW,
+  HWTEST_MIN_V,
+  HWTEST_MIN_STM_FW,
+  type hybridHwtestView,
+} from '../constants/hybrid-hwtest';
 
 export interface HybridSettingView {
   userId: string;
@@ -276,6 +288,61 @@ export class HybridSettingService {
       } satisfies AuditEvent);
     }
     return { set };
+  }
+
+  /**
+   * Hardware test (STM32 >= 5.4.41): v = 10..180 Vrms starts it, 0 stops it.
+   * `view` = hybridHwtestView() of the device now: starting needs both
+   * firmwares, the device online, SRC=ESP and no test running. Stopping is
+   * always sent.
+   */
+  async hwTest(
+    userId: string,
+    deviceId: string,
+    v: unknown,
+    view: ReturnType<typeof hybridHwtestView>,
+    ctx?: AuditContext,
+  ): Promise<{ v: number }> {
+    const n = Number(v);
+    if (
+      !Number.isInteger(n) ||
+      (n !== 0 && (n < HWTEST_MIN_V || n > HWTEST_MAX_V))
+    ) {
+      throw new BadRequestException(
+        `v: 0 (dừng) hoặc ${HWTEST_MIN_V} – ${HWTEST_MAX_V} V`,
+      );
+    }
+    if (n !== 0) {
+      const refuse = (code: string, message: string) => {
+        throw new ConflictException({ statusCode: 409, code, message });
+      };
+      if (!view.espSupported) {
+        refuse(
+          'ESP_FW',
+          `Cần cập nhật firmware ESP32 lên ${HWTEST_MIN_ESP_FW} trở lên`,
+        );
+      }
+      if (view.stmSupported === false) {
+        refuse(
+          'STM_FW',
+          `Cần cập nhật firmware máy (STM32) lên ${HWTEST_MIN_STM_FW} trở lên`,
+        );
+      }
+      if (!view.online) refuse('OFFLINE', 'Thiết bị đang offline');
+      if (view.src === 'LOCAL') {
+        refuse(
+          'LOCAL',
+          'Máy đang đặt "Cài đặt từ = MÁY": chọn APP trên máy rồi thử lại',
+        );
+      }
+      if (view.running) refuse('HWTEST', 'Máy đang kiểm thử phần cứng');
+    }
+    await this.mqtt.emitHybridHwTest(userId, deviceId, {
+      cmd: 'HWTEST',
+      v: n,
+    });
+    this.audit(ctx, userId, deviceId, 'command', null, `HWTEST ${n}`);
+    return { v: n };
   }
 
   /** UART debug log on for `minutes` (0 = off, max 30). CMS only. */

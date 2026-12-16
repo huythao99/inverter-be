@@ -805,6 +805,23 @@ export class MqttService implements OnModuleInit, OnModuleDestroy {
     );
   }
 
+  /**
+   * Hardware test (STM32 >= 5.4.41, ESP32 >= 1.3.14): v = 10..180 Vrms runs
+   * it (the ESP32 stops the machine first and runs it again after), v = 0
+   * stops it; { cmd: 'HWT' } asks for the last $HWT. NOT retained.
+   */
+  async emitHybridHwTest(
+    userId: string,
+    deviceId: string,
+    body: { cmd: 'HWTEST'; v: number } | { cmd: 'HWT' },
+  ): Promise<void> {
+    await this.publishWithRetain(
+      `hybrid/${userId}/${deviceId}/cmd/action`,
+      { ...body, ts: Date.now() },
+      false,
+    );
+  }
+
   async clearHybridFirmwareUpdate(
     userId: string,
     deviceId: string,

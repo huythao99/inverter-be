@@ -80,6 +80,22 @@ export class CmsHybridController {
     return this.cms.bmsBle(userId, deviceId, body ?? {});
   }
 
+  // Hardware test (STM32 >= 5.4.41): state, and { v } start (10..180) / stop (0).
+  @Get('devices/:userId/:deviceId/hwtest')
+  hwtest(@Param('userId') userId: string, @Param('deviceId') deviceId: string) {
+    return this.cms.hwtest(userId, deviceId);
+  }
+
+  @Post('devices/:userId/:deviceId/hwtest')
+  @HttpCode(HttpStatus.OK)
+  hwtestSet(
+    @Param('userId') userId: string,
+    @Param('deviceId') deviceId: string,
+    @Body('v') v: unknown,
+  ) {
+    return this.cms.hwtestSet(userId, deviceId, v);
+  }
+
   @Get('devices/:id')
   getDevice(@Param('id') id: string) {
     return this.cms.getDeviceById(id);
