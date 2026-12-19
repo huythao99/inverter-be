@@ -249,6 +249,33 @@ describe('$ETOT (protocol v1.1)', () => {
     expect(r.max).toEqual({ EDIS: 100, ECHG: 60, EIMP: 10, EEXP: 5 });
   });
 
+  it('takes a big step back as a counter reset and counts on from it', () => {
+    // HybridControl0033: EDIS 44921 -> 27803, EEXP 910 -> 0.
+    const max = { EDIS: 44921, ECHG: 30726, EIMP: 46417, EEXP: 910 };
+    const r = hybridEtotDelta(max, {
+      EDIS: 27803,
+      ECHG: 30726,
+      EIMP: 46417,
+      EEXP: 0,
+    });
+    expect(r.delta).toEqual({ EDIS: 0, ECHG: 0, EIMP: 0, EEXP: 0 });
+    // EEXP fell by only 910 Wh but to under half: also a reset.
+    expect(r.max).toEqual({ EDIS: 27803, ECHG: 30726, EIMP: 46417, EEXP: 0 });
+    const r2 = hybridEtotDelta(r.max, {
+      EDIS: 28303,
+      ECHG: 30800,
+      EIMP: 46417,
+      EEXP: 20,
+    });
+    expect(r2.delta).toEqual({ EDIS: 500, ECHG: 74, EIMP: 0, EEXP: 20 });
+    // A step back of exactly 1000 Wh, above half: still a power-cut loss.
+    const r3 = hybridEtotDelta(
+      { EDIS: 5000, ECHG: 0, EIMP: 0, EEXP: 0 },
+      { EDIS: 4000, ECHG: 0, EIMP: 0, EEXP: 0 },
+    );
+    expect(r3.max.EDIS).toBe(5000);
+  });
+
   it('counts from $ETOT and stops counting $TLM while it is fresh', async () => {
     const writes: any[] = [];
     const sets: any[] = [];

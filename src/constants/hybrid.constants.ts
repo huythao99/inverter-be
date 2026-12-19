@@ -401,8 +401,24 @@ export function hybridEtot(items: Record<string, string>): HybridEtot | null {
 }
 
 /**
+ * A $ETOT more than this (Wh) below the largest total seen, or under half of
+ * it, is not the up-to-1-hour loss of a power cut but a counter that
+ * restarted (STM32 flash cleared, board swapped, ...). Waiting for it to
+ * climb back past the old maximum would drop all that energy from the
+ * statistics for days (HybridControl0033: EDIS 44921 -> 27803).
+ */
+export const HYBRID_ETOT_RESET_WH = 1000;
+
+function etotRestarted(max: number, next: number): boolean {
+  return next < max - HYBRID_ETOT_RESET_WH || next < max / 2;
+}
+
+/**
  * Energy between the largest totals seen so far (`max`) and a new $ETOT:
- * only increases count. Returns the energy and the new largest totals.
+ * only increases count. A small step back (power cut) counts nothing and
+ * keeps the old maximum; a bigger one (see HYBRID_ETOT_RESET_WH) is a counter
+ * reset: nothing counted, the new total becomes the reference.
+ * Per key. Returns the energy and the new reference totals.
  */
 export function hybridEtotDelta(
   max: HybridEtot,
@@ -411,6 +427,11 @@ export function hybridEtotDelta(
   const delta = {} as HybridEtot;
   const m = {} as HybridEtot;
   for (const k of HYBRID_ENERGY_KEYS) {
+    if (etotRestarted(max[k], next[k])) {
+      delta[k] = 0;
+      m[k] = next[k];
+      continue;
+    }
     delta[k] = Math.max(0, next[k] - max[k]);
     m[k] = Math.max(max[k], next[k]);
   }
