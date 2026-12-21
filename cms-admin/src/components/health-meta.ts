@@ -15,10 +15,10 @@ export const ISSUE_META: Record<HealthIssue, { label: string; hint: string; tone
 export const ISSUE_ORDER = Object.keys(ISSUE_META) as HealthIssue[];
 
 export const ago = (iso: string | null) => {
-  if (!iso) return 'never';
+  if (!iso) return 'chưa có';
   const s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
-  if (s < 60) return `${Math.round(s)}s ago`;
-  if (s < 3600) return `${Math.round(s / 60)}m ago`;
-  if (s < 86400) return `${Math.round(s / 3600)}h ago`;
-  return `${Math.round(s / 86400)}d ago`;
+  if (s < 60) return `${Math.round(s)} giây trước`;
+  if (s < 3600) return `${Math.round(s / 60)} phút trước`;
+  if (s < 86400) return `${Math.round(s / 3600)} giờ trước`;
+  return `${Math.round(s / 86400)} ngày trước`;
 };

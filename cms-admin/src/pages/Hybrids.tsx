@@ -27,6 +27,7 @@ import {
   Lock,
 } from 'lucide-react';
 import { MODE_LABEL, ST_LABEL, fltText } from '../components/hybrid-labels';
+import DeviceKindIcon from '../components/DeviceKindIcon';
 import { DeviceTypeSwitch } from '../components/SectionNav';
 
 interface HybridsResponse {
@@ -215,7 +216,7 @@ const Hybrids: React.FC = () => {
               <thead>
                 <tr>
                   <th>Thiết bị</th>
-                  <th>Chủ sở hữu</th>
+                  <th>Chủ máy</th>
                   <th>Trạng thái</th>
                   <th>Chế độ</th>
                   <th>Firmware</th>
@@ -242,13 +243,18 @@ const Hybrids: React.FC = () => {
                             placeholder="Tên thiết bị"
                           />
                         ) : (
-                          <>
-                            <div className="hy-name">{h.deviceName || h.deviceId}</div>
-                            {h.deviceName && h.deviceName !== h.deviceId && (
-                              <div className="hy-sub monospace">{h.deviceId}</div>
-                            )}
-                            {h.description && <div className="hy-sub">{h.description}</div>}
-                          </>
+                          <div className="dev-cell">
+                            <span className="hy-kind k-hybrid">
+                              <DeviceKindIcon kind="hybrid" size={20} />
+                            </span>
+                            <div style={{ minWidth: 0 }}>
+                              <div className="dev-cell-id monospace">{h.deviceId}</div>
+                              {h.deviceName && h.deviceName !== h.deviceId && (
+                                <div className="dev-cell-name" title={h.deviceName}>{h.deviceName}</div>
+                              )}
+                              {h.description && <div className="hy-sub">{h.description}</div>}
+                            </div>
+                          </div>
                         )}
                       </td>
                       <td>
@@ -305,11 +311,9 @@ const Hybrids: React.FC = () => {
                             placeholder="ESP x.y.z"
                           />
                         ) : (
-                          <div className="hy-fw">
-                            <span className="hy-fw-k">ESP</span>
-                            <span>{h.firmwareVersion || '—'}</span>
-                            <span className="hy-fw-k">STM</span>
-                            <span>{s.stmFw || '—'}</span>
+                          <div className="fw-tags">
+                            <span className="fw-tag esp">ESP {h.firmwareVersion || '—'}</span>
+                            <span className="fw-tag">STM {s.stmFw || '—'}</span>
                           </div>
                         )}
                       </td>

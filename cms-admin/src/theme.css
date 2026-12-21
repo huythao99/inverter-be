@@ -302,3 +302,96 @@ a { color: var(--primary-text); }
 @media (max-width: 768px) {
   input, select, textarea { font-size: 16px !important; }
 }
+
+/* ---------- Đầu trang chi tiết thiết bị ---------- */
+.dh { display: flex; flex-direction: column; gap: 12px; margin-bottom: 20px; }
+.dh-crumb { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 13px; color: var(--text-light); }
+.dh-crumb a { color: var(--primary-text); text-decoration: none; }
+.dh-crumb a:hover { text-decoration: underline; }
+.dh-crumb span { color: var(--text); }
+.dh-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; }
+.dh-main { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.dh-tile { width: 52px; height: 52px; border-radius: 14px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.dh-tile.k-inverter, .k-inverter.hy-kind { background: var(--primary-soft); color: var(--primary); }
+.dh-tile.k-hybrid, .k-hybrid.hy-kind { background: #e7f6ef; color: #0e9f6e; }
+.dh-tile.k-charger, .k-charger.hy-kind { background: #fff5dc; color: #c98a00; }
+.dh-text { min-width: 0; }
+.dh-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.dh-title h1 { font-size: 26px; line-height: 34px; font-weight: 700; margin: 0; word-break: break-word; }
+.dh-live { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--bg-tile); color: var(--text-2); }
+.dh-live.on { background: var(--primary-soft); color: var(--primary-text); }
+.dh-tag { display: inline-flex; align-items: center; height: 24px; padding: 0 8px; border-radius: 6px; background: var(--bg-tile); color: var(--text-2); font-size: 12px; font-weight: 600; }
+.dh-sub { margin: 4px 0 0; font-size: 14px; color: var(--text-2); }
+.dh-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* Thẻ thông tin máy: các ô số liệu xám nhạt như thiết kế */
+.info-card { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; padding: 16px; }
+.info-item { background: var(--bg-tile); border-radius: 12px; padding: 12px 14px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.info-item > svg { color: var(--primary); flex-shrink: 0; }
+.info-item label { display: block; font-size: 12px; color: var(--text-2); font-weight: 500; }
+.info-item span { font-size: 15px; font-weight: 700; color: var(--text); }
+
+/* ---------- Sơ đồ năng lượng trực tiếp ---------- */
+.ef-card { margin-bottom: 16px; }
+.ef-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.ef-head .ov-card-title { margin: 0; }
+.ef-sub { margin: 2px 0 0; font-size: 13px; color: var(--text-light); }
+.ef-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 8px -4px 0; padding: 0 4px; }
+.ef-stage { position: relative; margin: 0 auto; display: flex; align-items: stretch; justify-content: space-between; }
+.ef-links { position: absolute; inset: 0; pointer-events: none; }
+.ef-col { position: relative; z-index: 1; width: 120px; display: flex; flex-direction: column; justify-content: center; }
+.ef-col.two { justify-content: space-between; }
+.ef-node { height: 96px; display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; }
+.ef-node b { font-size: 15px; line-height: 20px; font-weight: 700; margin-top: 2px; }
+.ef-node small { font-size: 12px; line-height: 16px; color: var(--text-light); }
+.ef-icon { width: 56px; height: 56px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.ef-icon.t-solar { background: #fff5dc; color: #c98a00; }
+.ef-icon.t-battery { background: #e7f6ef; color: #0e9f6e; }
+.ef-icon.t-grid { background: #ecedfc; color: #4f5bd5; }
+.ef-icon.t-home { background: #fdeee8; color: #e0663b; }
+.ef-hub {
+  position: relative; z-index: 1; align-self: center; width: 104px; height: 104px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #5aadff, #1d8dfd 55%, #0b84d8); color: #fff;
+  box-shadow: 0 0 0 10px rgba(29, 141, 253, 0.12);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+}
+.ef-hub b { font-size: 18px; line-height: 22px; }
+.ef-hub small { font-size: 11px; opacity: 0.9; }
+@keyframes ef-dash { to { stroke-dashoffset: -20; } }
+.ef-dots { animation: ef-dash 0.9s linear infinite; }
+@keyframes ef-pulse { 0%, 100% { box-shadow: 0 0 0 10px rgba(29,141,253,.14); } 50% { box-shadow: 0 0 0 16px rgba(29,141,253,.05); } }
+.ef-hub.live { animation: ef-pulse 2.4s ease-in-out infinite; }
+.ef-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; margin-top: 12px; }
+.ef-stats div { background: var(--bg-tile); border-radius: 12px; padding: 12px 14px; }
+.ef-stats small { display: block; font-size: 12px; color: var(--text-2); }
+.ef-stats b { font-size: 18px; font-weight: 700; }
+@media (prefers-reduced-motion: reduce) { .ef-dots, .ef-hub.live { animation: none; } }
+
+/* ---------- Danh sách thiết bị: ô thiết bị có biểu tượng ---------- */
+.dev-cell { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.hy-kind { width: 36px; height: 36px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.dev-cell-id { font-weight: 600; white-space: nowrap; }
+.dev-cell-name { font-size: 12px; color: var(--text-light); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 220px; }
+.fw-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.fw-tag { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 6px; background: var(--bg-tile); color: var(--text-2); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.fw-tag.esp { background: var(--primary-soft); color: var(--primary-text); }
+.fw-tag.beta { background: var(--warning-soft); color: var(--warning-text); }
+.cell-muted { font-size: 12px; color: var(--text-light); white-space: nowrap; }
+.bulk-bar { background: var(--primary-soft); border: 1px solid #cde7ff; border-radius: 12px; color: var(--primary-text); }
+.status-badge.warn { background: var(--warning-soft); color: var(--warning-text); }
+
+/* Sơ đồ gọn trên màn hẹp */
+.ef-scroll.compact .ef-col { width: 84px; }
+.ef-scroll.compact .ef-node { height: 86px; }
+.ef-scroll.compact .ef-icon { width: 46px; height: 46px; }
+.ef-scroll.compact .ef-icon svg { width: 22px; height: 22px; }
+.ef-scroll.compact .ef-node b { font-size: 13px; }
+.ef-scroll.compact .ef-node small { font-size: 11px; }
+.ef-scroll.compact .ef-hub { width: 80px; height: 80px; box-shadow: 0 0 0 7px rgba(29, 141, 253, 0.12); }
+.ef-scroll.compact .ef-hub b { font-size: 14px; line-height: 18px; }
+@media (max-width: 560px) {
+  .dh-main { align-items: flex-start; }
+  .dh-tile { width: 44px; height: 44px; }
+  .dh-title h1 { font-size: 22px; line-height: 28px; }
+  .dh-actions, .dh-actions .btn { width: 100%; }
+}

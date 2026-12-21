@@ -326,7 +326,7 @@ const ChargerDetail: React.FC = () => {
           onClick={() => setActiveTab('realtime')}
         >
           <Radio size={18} />
-          Real-time
+          Trực tiếp
           {isConnected && <span className="live-dot" />}
         </button>
         <button
@@ -334,14 +334,14 @@ const ChargerDetail: React.FC = () => {
           onClick={() => setActiveTab('data')}
         >
           <Activity size={18} />
-          Snapshot
+          Bản tin gần nhất
         </button>
         <button
           className={`tab ${activeTab === 'settings' ? 'active' : ''}`}
           onClick={() => setActiveTab('settings')}
         >
           <Settings size={18} />
-          Settings
+          Cài đặt
         </button>
       </div>
 
@@ -349,11 +349,11 @@ const ChargerDetail: React.FC = () => {
         {activeTab === 'realtime' && (
           <div className="content-section">
             <div className="realtime-header">
-              <h3>Real-time MQTT Data</h3>
+              <h3>Dữ liệu MQTT trực tiếp</h3>
               <span
                 className={`status-indicator ${isConnected ? 'connected' : 'disconnected'}`}
               >
-                {isConnected ? 'Connected' : 'Disconnected'}
+                {isConnected ? 'Đã kết nối' : 'Chưa kết nối'}
               </span>
             </div>
 
@@ -361,8 +361,7 @@ const ChargerDetail: React.FC = () => {
               <div className="connection-warning">
                 <WifiOff size={24} />
                 <p>
-                  Not connected to MQTT broker. Check broker WebSocket config
-                  (port 9001).
+                  Chưa kết nối MQTT broker. Kiểm tra cấu hình WebSocket của broker (cổng 9001).
                 </p>
               </div>
             )}
@@ -406,7 +405,7 @@ const ChargerDetail: React.FC = () => {
 
         {activeTab === 'data' && (
           <div className="content-section">
-            <h3>Latest Snapshot (backend-decoded)</h3>
+            <h3>Bản tin gần nhất (backend giải mã)</h3>
             {data?.data?.updatedAt && (
               <p className="last-updated">
                 Last updated: {new Date(data.data.updatedAt).toLocaleString()}

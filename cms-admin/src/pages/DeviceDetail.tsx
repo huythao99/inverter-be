@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import mqtt from 'mqtt';
 import type { MqttClient } from 'mqtt';
 import {
@@ -16,15 +16,15 @@ import GridTieCard from '../components/GridTieCard';
 import RunSourceCard from '../components/RunSourceCard';
 import { ActivityPanel, DeviceHealthPanel } from '../components/DevicePanels';
 import type { StmOtaLive } from '../components/StmFirmwareCard';
+import DeviceHeader from '../components/DeviceHeader';
+import EnergyFlowCard from '../components/EnergyFlowCard';
 import {
-  ArrowLeft,
   Cpu,
   Settings,
   Calendar,
   Activity,
   Database,
   Radio,
-  Wifi,
   WifiOff,
   Download,
   Loader2,
@@ -119,7 +119,6 @@ const DeviceDetail: React.FC = () => {
     userId: string;
     deviceId: string;
   }>();
-  const navigate = useNavigate();
   const [data, setData] = useState<DeviceDetailData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
@@ -422,32 +421,80 @@ const DeviceDetail: React.FC = () => {
 
   return (
     <div className="page device-detail-page">
-      <header className="page-header">
-        <button className="btn-back" onClick={() => navigate('/devices')}>
-          <ArrowLeft size={20} />
-          Inverter
-        </button>
-        <div className="header-content">
-          <h1>{data?.device?.deviceName || deviceId}</h1>
-          <p className="device-info">
+      <DeviceHeader
+        kind="inverter"
+        deviceId={deviceId ?? ''}
+        name={data?.device?.deviceName}
+        live={isConnected}
+        sub={
+          <>
             {(data?.owner?.email || data?.owner?.phoneNumber) && (
               <>
-                <span>{data?.owner?.email || data?.owner?.phoneNumber}</span>
-                {data?.owner?.displayName && <span> ({data.owner.displayName})</span>}
+                {data?.owner?.email || data?.owner?.phoneNumber}
+                {data?.owner?.displayName && <> ({data.owner.displayName})</>}
                 {' · '}
               </>
             )}
-            <span className="monospace">{userId}</span> /{' '}
-            <span className="monospace">{deviceId}</span>
-            <span
-              className={`connection-status ${isConnected ? 'connected' : 'disconnected'}`}
-            >
-              {isConnected ? <Wifi size={16} /> : <WifiOff size={16} />}
-              {isConnected ? 'MQTT Live' : 'MQTT Offline'}
-            </span>
-          </p>
-        </div>
-      </header>
+            <span className="monospace">{userId}</span>
+          </>
+        }
+        actions={
+          data?.device && (
+            <>
+              <button
+                className="btn btn-danger"
+                onClick={handleRestart}
+                disabled={isRestarting}
+                title="Khởi động lại ESP32 qua MQTT"
+              >
+                {isRestarting ? <Loader2 size={16} className="spin" /> : <RotateCcw size={16} />}
+                {isRestarting ? 'Đang gửi…' : 'Khởi động lại ESP32'}
+              </button>
+              <button
+                className="btn btn-primary"
+                onClick={handleFirmwareUpdate}
+                disabled={isUpdatingFirmware}
+                title="Gửi lệnh cập nhật firmware qua MQTT"
+              >
+                {isUpdatingFirmware ? <Loader2 size={16} className="spin" /> : <Download size={16} />}
+                {isUpdatingFirmware ? 'Đang cập nhật…' : 'Cập nhật firmware'}
+              </button>
+            </>
+          )
+        }
+      />
+
+      {data?.device && (() => {
+        // Khung hoà lưới: gridTiePower = công suất phát (xả pin), gridPower = lưới (+ lấy / − đẩy).
+        const pv = realtimeData?.data?.parsedValue ?? data?.data?.parsedValue ?? null;
+        const num = (v: unknown) => (typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN);
+        const e = num(pv?.gridTiePower);
+        const g = num(pv?.gridPower);
+        const w = (v: number) => (Number.isFinite(v) ? `${Math.round(v).toLocaleString('vi-VN')} W` : '—');
+        return (
+          <EnergyFlowCard
+            sub={
+              isConnected && realtimeData
+                ? `Trực tiếp · ${new Date(realtimeData.timestamp).toLocaleTimeString('vi-VN')}`
+                : data?.data?.updatedAt
+                  ? `Dữ liệu lưu · ${new Date(data.data.updatedAt).toLocaleString('vi-VN')}`
+                  : 'Chưa có dữ liệu'
+            }
+            live={isConnected && !!realtimeData}
+            left={[{ tone: 'battery', label: 'Pin xả', value: Number.isFinite(e) ? w(e / 0.94) : '—' }]}
+            rightNodes={[
+              {
+                tone: 'grid',
+                label: Number.isFinite(g) && g <= -30 ? 'Đẩy lưới' : 'Lấy lưới',
+                value: Number.isFinite(g) ? w(Math.abs(g)) : '—',
+              },
+              { tone: 'home', label: 'Nhà dùng', value: Number.isFinite(e) && Number.isFinite(g) ? w(g + e) : '—' },
+            ]}
+            hubValue={Number.isFinite(e) ? w(e) : '—'}
+            hubLabel="Biến tần"
+          />
+        );
+      })()}
 
       {/* Device Info Card */}
       {data?.device && (
@@ -455,7 +502,7 @@ const DeviceDetail: React.FC = () => {
           <div className="info-item">
             <Cpu size={18} />
             <div>
-              <label>Device ID</label>
+              <label>Mã máy</label>
               <span className="monospace">{data.device.deviceId}</span>
             </div>
           </div>
@@ -465,32 +512,7 @@ const DeviceDetail: React.FC = () => {
               <label>Firmware</label>
               <span>{data.device.firmwareVersion}</span>
             </div>
-            <button
-              className="btn btn-primary btn-sm"
-              onClick={handleFirmwareUpdate}
-              disabled={isUpdatingFirmware}
-              title="Trigger firmware update via MQTT"
-            >
-              {isUpdatingFirmware ? (
-                <Loader2 size={16} className="spin" />
-              ) : (
-                <Download size={16} />
-              )}
-              {isUpdatingFirmware ? 'Updating...' : 'Update'}
-            </button>
-            <button
-              className="btn btn-secondary btn-sm"
-              onClick={handleRestart}
-              disabled={isRestarting}
-              title="Reboot the ESP32 via MQTT"
-            >
-              {isRestarting ? (
-                <Loader2 size={16} className="spin" />
-              ) : (
-                <RotateCcw size={16} />
-              )}
-              {isRestarting ? 'Sending...' : 'Restart'}
-            </button>
+
           </div>
           {/* OTA Progress Display */}
           {otaNotice && (
@@ -530,7 +552,7 @@ const DeviceDetail: React.FC = () => {
           <div className="info-item">
             <Database size={18} />
             <div>
-              <label>Total A Capacity</label>
+              <label>Tổng A</label>
               <span>
                 {formatNumber(
                   realtimeData?.data?.totalACapacity ??
@@ -542,7 +564,7 @@ const DeviceDetail: React.FC = () => {
           <div className="info-item">
             <Database size={18} />
             <div>
-              <label>Total A2 Capacity</label>
+              <label>Tổng A2</label>
               <span>
                 {formatNumber(
                   realtimeData?.data?.totalA2Capacity ??
@@ -567,7 +589,7 @@ const DeviceDetail: React.FC = () => {
           onClick={() => setActiveTab('realtime')}
         >
           <Radio size={18} />
-          Real-time
+          Trực tiếp
           {isConnected && <span className="live-dot" />}
         </button>
         <button
@@ -575,28 +597,28 @@ const DeviceDetail: React.FC = () => {
           onClick={() => setActiveTab('data')}
         >
           <Database size={18} />
-          Stored Data
+          Dữ liệu lưu
         </button>
         <button
           className={`tab ${activeTab === 'settings' ? 'active' : ''}`}
           onClick={() => setActiveTab('settings')}
         >
           <Settings size={18} />
-          Settings
+          Cài đặt
         </button>
         <button
           className={`tab ${activeTab === 'schedule' ? 'active' : ''}`}
           onClick={() => setActiveTab('schedule')}
         >
           <Calendar size={18} />
-          Schedule
+          Lịch
         </button>
         <button
           className={`tab ${activeTab === 'totals' ? 'active' : ''}`}
           onClick={() => setActiveTab('totals')}
         >
           <Activity size={18} />
-          Daily Totals
+          Theo ngày
         </button>
         <button
           className={`tab ${activeTab === 'uart' ? 'active' : ''}`}
@@ -610,14 +632,14 @@ const DeviceDetail: React.FC = () => {
           onClick={() => setActiveTab('health')}
         >
           <HeartPulse size={18} />
-          Health
+          Sức khoẻ
         </button>
         <button
           className={`tab ${activeTab === 'activity' ? 'active' : ''}`}
           onClick={() => setActiveTab('activity')}
         >
           <History size={18} />
-          History
+          Lịch sử
         </button>
       </div>
 
@@ -626,11 +648,11 @@ const DeviceDetail: React.FC = () => {
         {activeTab === 'realtime' && (
           <div className="content-section">
             <div className="realtime-header">
-              <h3>Real-time MQTT Data</h3>
+              <h3>Dữ liệu MQTT trực tiếp</h3>
               <span
                 className={`status-indicator ${isConnected ? 'connected' : 'disconnected'}`}
               >
-                {isConnected ? 'Connected' : 'Disconnected'}
+                {isConnected ? 'Đã kết nối' : 'Chưa kết nối'}
               </span>
             </div>
 
@@ -638,8 +660,7 @@ const DeviceDetail: React.FC = () => {
               <div className="connection-warning">
                 <WifiOff size={24} />
                 <p>
-                  Not connected to MQTT broker. Check broker WebSocket
-                  configuration (port 9001).
+                  Chưa kết nối MQTT broker. Kiểm tra cấu hình WebSocket của broker (cổng 9001).
                 </p>
               </div>
             )}
@@ -750,7 +771,7 @@ const DeviceDetail: React.FC = () => {
 
         {activeTab === 'totals' && (
           <div className="content-section">
-            <h3>Daily Totals (Last 30 Days)</h3>
+            <h3>Tổng theo ngày (30 ngày gần nhất)</h3>
             {data?.dailyTotals && data.dailyTotals.length > 0 ? (
               <table className="data-table">
                 <thead>

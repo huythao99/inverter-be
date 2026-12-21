@@ -8,8 +8,11 @@ import {
   startBulkFirmwareUpdate,
   getLatestBulkFirmwareUpdate,
   getBulkFirmwareUpdate,
+  getDeviceHealth,
 } from '../services/api';
-import type { BulkFirmwareJob } from '../services/api';
+import type { BulkFirmwareJob, HealthRow } from '../services/api';
+import DeviceKindIcon from '../components/DeviceKindIcon';
+import { ago } from '../components/health-meta';
 import BulkJobDevices from '../components/BulkJobDevices';
 import {
   Search,
@@ -71,11 +74,22 @@ const Devices: React.FC = () => {
   const [bulkError, setBulkError] = useState('');
   const [bulkJob, setBulkJob] = useState<BulkFirmwareJob | null>(null);
 
+  // Trạng thái online + STM32 của các máy trên trang (từ dịch vụ sức khoẻ).
+  const [health, setHealth] = useState<Record<string, HealthRow | null>>({});
+
   const fetchDevices = async () => {
     setIsLoading(true);
     try {
       const res = await getDevices({ page, search: search || undefined, limit: 20 });
       setDevices(res.data);
+      const rows: Device[] = res.data?.data ?? [];
+      void Promise.allSettled(rows.map((d) => getDeviceHealth(d.userId, d.deviceId))).then((rs) => {
+        const m: Record<string, HealthRow | null> = {};
+        rs.forEach((r, i) => {
+          m[rows[i]._id] = r.status === 'fulfilled' ? r.value.data : null;
+        });
+        setHealth(m);
+      });
       setAppliedSearch(search);
     } catch (err) {
       console.error('Failed to fetch devices', err);
@@ -272,12 +286,11 @@ const Devices: React.FC = () => {
       {selectedCount > 0 && (
         <div className="bulk-bar">
           <span>
-            <strong>{selectedCount}</strong> device
-            {selectedCount === 1 ? '' : 's'} selected
+            Đã chọn <strong>{selectedCount}</strong> máy
             {selectAllMatching && appliedSearch
-              ? ` (all matching "${appliedSearch}")`
+              ? ` (mọi máy khớp "${appliedSearch}")`
               : selectAllMatching
-                ? ' (all devices)'
+                ? ' (tất cả máy)'
                 : ''}
           </span>
           {!selectAllMatching &&
@@ -285,20 +298,20 @@ const Devices: React.FC = () => {
             devices.total > selectedIds.size && (
               <>
                 <span className="muted">
-                  {allOnPageSelected ? ' — only this page. ' : ' '}
+                  {allOnPageSelected ? ' — chỉ trang này. ' : ' '}
                 </span>
                 <button
                   className="btn btn-secondary btn-sm"
                   onClick={() => setSelectAllMatching(true)}
                 >
-                  Select all {devices.total} devices
-                  {appliedSearch ? ` matching "${appliedSearch}"` : ''}
+                  Chọn tất cả {devices.total} máy
+                  {appliedSearch ? ` khớp "${appliedSearch}"` : ''}
                 </button>
               </>
             )}
           <div className="bulk-bar-actions">
             <button className="btn btn-secondary btn-sm" onClick={clearSelection}>
-              Clear
+              Bỏ chọn
             </button>
             <button
               className="btn btn-primary btn-sm"
@@ -314,7 +327,7 @@ const Devices: React.FC = () => {
               }
             >
               <Download size={16} />
-              Force update ({selectedCount})
+              Cập nhật firmware ({selectedCount})
             </button>
           </div>
         </div>
@@ -447,17 +460,17 @@ const Devices: React.FC = () => {
                   <th className="checkbox-cell">
                     <input
                       type="checkbox"
-                      aria-label="Select all devices on this page"
+                      aria-label="Chọn tất cả máy trên trang"
                       checked={allOnPageSelected}
                       onChange={togglePage}
                     />
                   </th>
-                  <th>Mã máy</th>
-                  <th>Tên máy</th>
+                  <th>Thiết bị</th>
                   <th>Chủ máy</th>
+                  <th>Trạng thái</th>
                   <th>Firmware</th>
                   <th>Cập nhật lần cuối</th>
-                  <th>Thao tác</th>
+                  <th aria-label="Thao tác" />
                 </tr>
               </thead>
               <tbody>
@@ -471,64 +484,90 @@ const Devices: React.FC = () => {
                     <td className="checkbox-cell">
                       <input
                         type="checkbox"
-                        aria-label={`Select ${device.deviceId}`}
+                        aria-label={`Chọn ${device.deviceId}`}
                         checked={selectAllMatching || selectedIds.has(device._id)}
                         onChange={() => toggleOne(device._id)}
                       />
                     </td>
-                    <td className="monospace">{device.deviceId}</td>
                     <td>
-                      {editingId === device._id ? (
-                        <input
-                          type="text"
-                          value={editData.deviceName}
-                          onChange={(e) =>
-                            setEditData({ ...editData, deviceName: e.target.value })
-                          }
-                          className="inline-edit"
-                        />
-                      ) : (
-                        device.deviceName
-                      )}
-                    </td>
-<td>
-                      {device.ownerEmail && <div>{device.ownerEmail}</div>}
-                      <div
-                        className="monospace"
-                        style={{ fontSize: 12, opacity: device.ownerEmail ? 0.6 : 1 }}
-                      >
-                        {device.userId}
+                      <div className="dev-cell">
+                        <span className="hy-kind k-inverter">
+                          <DeviceKindIcon kind="inverter" size={20} />
+                        </span>
+                        <div style={{ minWidth: 0 }}>
+                          <div className="dev-cell-id monospace">{device.deviceId}</div>
+                          {editingId === device._id ? (
+                            <input
+                              type="text"
+                              value={editData.deviceName}
+                              onChange={(e) => setEditData({ ...editData, deviceName: e.target.value })}
+                              className="inline-edit"
+                              placeholder="Tên máy"
+                            />
+                          ) : (
+                            <div className="dev-cell-name" title={device.deviceName}>
+                              {device.deviceName || '—'}
+                            </div>
+                          )}
+                        </div>
                       </div>
+                    </td>
+                    <td>
+                      <div>{device.ownerEmail || '—'}</div>
+                      <div className="cell-muted monospace" title={device.userId}>
+                        {device.userId.length > 14 ? `${device.userId.slice(0, 6)}…${device.userId.slice(-6)}` : device.userId}
+                      </div>
+                    </td>
+                    <td>
+                      {(() => {
+                        const h = health[device._id];
+                        if (h === undefined) return <span className="cell-muted">…</span>;
+                        if (!h) return <span className="cell-muted">—</span>;
+                        const problem = h.online && h.issues.some((i) => i !== 'offline' && i !== 'outdated');
+                        return (
+                          <>
+                            <span className={`status-badge ${h.online ? (problem ? 'warn' : 'active') : 'inactive'}`}>
+                              {h.online ? (problem ? 'Có vấn đề' : 'Online') : 'Offline'}
+                            </span>
+                            {!h.online && h.lastDataAt && <div className="cell-muted">{ago(h.lastDataAt)}</div>}
+                          </>
+                        );
+                      })()}
                     </td>
                     <td>
                       {editingId === device._id ? (
                         <input
                           type="text"
                           value={editData.firmwareVersion}
-                          onChange={(e) =>
-                            setEditData({ ...editData, firmwareVersion: e.target.value })
-                          }
+                          onChange={(e) => setEditData({ ...editData, firmwareVersion: e.target.value })}
                           className="inline-edit"
                         />
                       ) : (
-                        device.firmwareVersion
+                        <div className="fw-tags">
+                          <span className={`fw-tag ${/beta/i.test(device.firmwareVersion || '') ? 'beta' : 'esp'}`}>
+                            ESP {device.firmwareVersion || '—'}
+                          </span>
+                          {health[device._id]?.stmFwVersion && (
+                            <span className="fw-tag">STM {health[device._id]!.stmFwVersion}</span>
+                          )}
+                        </div>
                       )}
                     </td>
-                    <td>{new Date(device.updatedAt).toLocaleString()}</td>
+                    <td className="cell-muted">{new Date(device.updatedAt).toLocaleString('vi-VN')}</td>
                     <td className="actions">
                       {editingId === device._id ? (
                         <>
                           <button
                             className="btn-icon success"
                             onClick={() => saveEdit(device._id)}
-                            title="Save"
+                            title="Lưu"
                           >
                             <Check size={16} />
                           </button>
                           <button
                             className="btn-icon"
                             onClick={cancelEdit}
-                            title="Cancel"
+                            title="Huỷ"
                           >
                             <X size={16} />
                           </button>
@@ -538,14 +577,14 @@ const Devices: React.FC = () => {
                           <button
                             className="btn-icon danger"
                             onClick={() => handleDelete(device._id)}
-                            title="Confirm Delete"
+                            title="Xác nhận xoá"
                           >
                             <Check size={16} />
                           </button>
                           <button
                             className="btn-icon"
                             onClick={() => setDeleteConfirm(null)}
-                            title="Cancel"
+                            title="Huỷ"
                           >
                             <X size={16} />
                           </button>
@@ -556,14 +595,14 @@ const Devices: React.FC = () => {
                             className="btn-icon success"
                             onClick={() => handleFirmwareUpdate(device._id)}
                             disabled={isUpdatingFirmware}
-                            title="Confirm Update"
+                            title="Xác nhận cập nhật"
                           >
                             <Check size={16} />
                           </button>
                           <button
                             className="btn-icon"
                             onClick={() => setFirmwareUpdateConfirm(null)}
-                            title="Cancel"
+                            title="Huỷ"
                           >
                             <X size={16} />
                           </button>
@@ -573,28 +612,28 @@ const Devices: React.FC = () => {
                           <button
                             className="btn-icon"
                             onClick={() => navigate(`/devices/${device.userId}/${device.deviceId}`)}
-                            title="View Details"
+                            title="Xem chi tiết"
                           >
                             <Eye size={16} />
                           </button>
                           <button
                             className="btn-icon"
                             onClick={() => setFirmwareUpdateConfirm(device._id)}
-                            title="Update Firmware"
+                            title="Cập nhật firmware"
                           >
                             <Download size={16} />
                           </button>
                           <button
                             className="btn-icon"
                             onClick={() => startEdit(device)}
-                            title="Edit"
+                            title="Sửa"
                           >
                             <Edit2 size={16} />
                           </button>
                           <button
                             className="btn-icon danger"
                             onClick={() => setDeleteConfirm(device._id)}
-                            title="Delete"
+                            title="Xoá"
                           >
                             <Trash2 size={16} />
                           </button>
@@ -606,7 +645,7 @@ const Devices: React.FC = () => {
                 {devices?.data.length === 0 && (
                   <tr>
                     <td colSpan={7} className="empty-state">
-                      No devices found
+                      Không có máy nào
                     </td>
                   </tr>
                 )}

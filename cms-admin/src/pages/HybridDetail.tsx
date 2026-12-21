@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
 import mqtt from 'mqtt';
 import { isAxiosError } from 'axios';
 import type { MqttClient } from 'mqtt';
@@ -19,17 +19,17 @@ import { parseRawLog, type RawLogLine } from '../components/raw-log';
 import {
   Activity,
   AlertTriangle,
-  ArrowLeft,
   BarChart3,
   Cpu,
   Download,
   Loader2,
   Radio,
   Settings,
-  Wifi,
   WifiOff,
   Zap,
 } from 'lucide-react';
+import DeviceHeader from '../components/DeviceHeader';
+import EnergyFlowCard from '../components/EnergyFlowCard';
 import {
   CONFIG_LABEL,
   IST_LABEL,
@@ -122,7 +122,6 @@ const tlmValue = (key: string, v: string | undefined) => {
 
 const HybridDetail: React.FC = () => {
   const { userId, deviceId } = useParams<{ userId: string; deviceId: string }>();
-  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [details, setDetails] = useState<CmsHybridDetails | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -374,23 +373,35 @@ const HybridDetail: React.FC = () => {
 
   return (
     <div className="page device-detail-page">
-      <header className="page-header">
-        <button className="btn-back" onClick={() => navigate('/hybrids')}>
-          <ArrowLeft size={20} />
-          Hybrid
-        </button>
-        <div className="header-content">
-          <h1>{details.device.deviceName || deviceId}</h1>
-          <p className="device-info">
-            {details.device.ownerEmail && <span>{details.device.ownerEmail} · </span>}
-            <span className="monospace">{userId}</span> / <span className="monospace">{deviceId}</span>
-            <span className={`connection-status ${isConnected ? 'connected' : 'disconnected'}`}>
-              {isConnected ? <Wifi size={16} /> : <WifiOff size={16} />}
-              {isConnected ? 'MQTT Live' : 'MQTT Offline'}
-            </span>
-          </p>
-        </div>
-      </header>
+      <DeviceHeader
+        kind="hybrid"
+        deviceId={deviceId ?? ''}
+        name={details.device.deviceName}
+        online={online}
+        live={isConnected}
+        tags={[
+          details.data?.info?.HW ? <span key="hw" className="dh-tag">{details.data.info.HW}</span> : null,
+          src === 'LOCAL' ? <span key="src" className="dh-tag" style={{ background: 'var(--warning-soft)', color: 'var(--warning-text)' }}>Cài trên máy</span> : null,
+        ]}
+        sub={
+          <>
+            {details.device.ownerEmail && <>{details.device.ownerEmail} · </>}
+            <span className="monospace">{userId}</span>
+            {!online && details.summary.lastSeenAt && <> · lần cuối {new Date(details.summary.lastSeenAt).toLocaleString('vi-VN')}</>}
+          </>
+        }
+        actions={
+          <button
+            className="btn btn-primary"
+            onClick={() => handleFirmwareUpdate()}
+            disabled={isUpdatingFirmware}
+            title="Gửi lệnh cập nhật firmware qua MQTT"
+          >
+            {isUpdatingFirmware ? <Loader2 size={16} className="spin" /> : <Download size={16} />}
+            {isUpdatingFirmware ? 'Đang cập nhật…' : 'Cập nhật firmware'}
+          </button>
+        }
+      />
 
       {fault && (
         <div className="connection-warning" style={{ marginBottom: '1rem' }}>
@@ -419,18 +430,58 @@ const HybridDetail: React.FC = () => {
         </div>
       )}
 
+      {(() => {
+        // $TLM: PINV (+ xả pin / − sạc), PGRID (+ lấy / − đẩy), tải = PINV + PGRID.
+        const n = (v?: string) => (v === undefined || v === '' ? NaN : Number(v));
+        const pinv = n(tlm.PINV);
+        const pgrid = n(tlm.PGRID);
+        const w = (v: number) => (Number.isFinite(v) ? `${Math.round(v).toLocaleString('vi-VN')} W` : '—');
+        const at = liveTlm ? 'Trực tiếp' : details.data?.tlmAt ? `Bản tin lúc ${new Date(details.data.tlmAt).toLocaleString('vi-VN')}` : 'Chưa có telemetry';
+        return (
+          <EnergyFlowCard
+            sub={`Telemetry $TLM · ${at}`}
+            live={online && Number.isFinite(pinv)}
+            left={[
+              {
+                tone: 'battery',
+                label: `${Number.isFinite(pinv) && pinv < 0 ? 'Sạc pin' : 'Xả pin'}${tlm.VBAT ? ` · ${tlm.VBAT} V` : ''}`,
+                value: Number.isFinite(pinv) ? w(Math.abs(pinv)) : '—',
+              },
+            ]}
+            rightNodes={[
+              {
+                tone: 'grid',
+                label: Number.isFinite(pgrid) && pgrid < 0 ? 'Đẩy lưới' : 'Lấy lưới',
+                value: Number.isFinite(pgrid) ? w(Math.abs(pgrid)) : '—',
+              },
+              { tone: 'home', label: 'Tải', value: Number.isFinite(pinv) && Number.isFinite(pgrid) ? w(pinv + pgrid) : '—' },
+            ]}
+            hubValue={Number.isFinite(pinv) ? w(Math.abs(pinv)) : '—'}
+            hubLabel="Biến tần"
+            footer={
+              <div className="ef-stats">
+                <div><small>Áp pin</small><b>{tlm.VBAT ?? '—'} V</b></div>
+                <div><small>Áp lưới</small><b>{tlm.VGRID ?? '—'} V</b></div>
+                <div><small>Tần số</small><b>{tlm.F ?? '—'} Hz</b></div>
+                <div><small>Nhiệt MOSFET</small><b>{tlm.T ?? '—'} °C</b></div>
+              </div>
+            }
+          />
+        );
+      })()}
+
       <div className="info-card">
         <div className="info-item">
           <Cpu size={18} />
           <div>
-            <label>Device ID</label>
+            <label>Mã máy</label>
             <span className="monospace">{details.device.deviceId}</span>
           </div>
         </div>
         <div className="info-item">
           <Radio size={18} />
           <div>
-            <label>Status</label>
+            <label>Trạng thái</label>
             <span>
               {online ? 'Online' : 'Offline'}
               {!online && details.summary.lastSeenAt
@@ -445,15 +496,7 @@ const HybridDetail: React.FC = () => {
             <label>ESP32 firmware</label>
             <span>{details.device.firmwareVersion}</span>
           </div>
-          <button
-            className="btn btn-primary btn-sm"
-            onClick={() => handleFirmwareUpdate()}
-            disabled={isUpdatingFirmware}
-            title="Trigger firmware update via MQTT"
-          >
-            {isUpdatingFirmware ? <Loader2 size={16} className="spin" /> : <Download size={16} />}
-            {isUpdatingFirmware ? 'Updating...' : 'Update'}
-          </button>
+
         </div>
         <div className="info-item">
           <Zap size={18} />
