@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
-import { LogIn, AlertCircle } from 'lucide-react';
+import { AlertCircle } from 'lucide-react';
+import logo from '../assets/logo.svg';
 
 const Login: React.FC = () => {
   const [username, setUsername] = useState('');
@@ -20,7 +21,7 @@ const Login: React.FC = () => {
       await login(username, password);
       navigate('/');
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Invalid credentials');
+      setError(err.response?.data?.message || 'Sai tên đăng nhập hoặc mật khẩu');
     } finally {
       setIsLoading(false);
     }
@@ -30,9 +31,9 @@ const Login: React.FC = () => {
     <div className="login-page">
       <div className="login-card">
         <div className="login-header">
-          <LogIn size={48} />
-          <h1>CMS Admin</h1>
-          <p>Sign in to manage your inverter system</p>
+          <img src={logo} alt="" />
+          <h1>GTI Control</h1>
+          <p>Đăng nhập trang quản trị hệ thống</p>
         </div>
 
         <form onSubmit={handleSubmit} className="login-form">
@@ -44,32 +45,32 @@ const Login: React.FC = () => {
           )}
 
           <div className="form-group">
-            <label htmlFor="username">Username</label>
+            <label htmlFor="username">Tên đăng nhập</label>
             <input
               type="text"
               id="username"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              placeholder="Enter your username"
+              placeholder="Nhập tên đăng nhập"
               required
               autoFocus
             />
           </div>
 
           <div className="form-group">
-            <label htmlFor="password">Password</label>
+            <label htmlFor="password">Mật khẩu</label>
             <input
               type="password"
               id="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="Enter your password"
+              placeholder="Nhập mật khẩu"
               required
             />
           </div>
 
           <button type="submit" className="btn btn-primary" disabled={isLoading}>
-            {isLoading ? 'Signing in...' : 'Sign In'}
+            {isLoading ? 'Đang đăng nhập…' : 'Đăng nhập'}
           </button>
         </form>
       </div>
