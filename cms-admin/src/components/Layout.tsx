@@ -12,7 +12,9 @@ import {
   X,
   HeartPulse,
   UserCheck,
+  Rocket,
 } from 'lucide-react';
+import logo from '../assets/logo.svg';
 
 const Layout: React.FC = () => {
   const { admin, logout } = useAuth();
@@ -36,8 +38,9 @@ const Layout: React.FC = () => {
       to: '/esp-firmware',
       icon: HardDriveUpload,
       label: 'Firmware',
-      match: ['/esp-firmware', '/stm-firmware', '/beta-firmware', '/rollout'],
+      match: ['/esp-firmware', '/stm-firmware', '/beta-firmware'],
     },
+    { to: '/rollout', icon: Rocket, label: 'Rollout', match: ['/rollout'] },
     { to: '/technicians', icon: UserCheck, label: 'Kỹ thuật viên', match: ['/technicians'] },
     { to: '/blacklist', icon: ShieldOff, label: 'Danh sách chặn', match: ['/blacklist'] },
     { to: '/settings', icon: Settings, label: 'Cài đặt', match: ['/settings'] },
@@ -50,6 +53,7 @@ const Layout: React.FC = () => {
       {/* Mobile menu button */}
       <button
         className="mobile-menu-btn"
+        aria-label={sidebarOpen ? 'Đóng menu' : 'Mở menu'}
         onClick={() => setSidebarOpen(!sidebarOpen)}
       >
         {sidebarOpen ? <X size={24} /> : <Menu size={24} />}
@@ -58,10 +62,14 @@ const Layout: React.FC = () => {
       {/* Sidebar */}
       <aside className={`sidebar ${sidebarOpen ? 'open' : ''}`}>
         <div className="sidebar-header">
-          <h1>CMS Admin</h1>
+          <img src={logo} alt="" />
+          <h1>
+            GTI Control
+            <small>Quản trị hệ thống</small>
+          </h1>
         </div>
 
-        <nav className="sidebar-nav">
+        <nav className="sidebar-nav" aria-label="Điều hướng chính">
           {navItems.map((item) => (
             <NavLink
               key={item.to}
@@ -76,13 +84,15 @@ const Layout: React.FC = () => {
         </nav>
 
         <div className="sidebar-footer">
+          <span className="sidebar-avatar" aria-hidden="true">
+            {(admin?.username || '?').charAt(0).toUpperCase()}
+          </span>
           <div className="admin-info">
             <span className="admin-name">{admin?.username}</span>
             <span className="admin-role">{admin?.role}</span>
           </div>
-          <button className="logout-btn" onClick={handleLogout}>
-            <LogOut size={20} />
-            <span>Logout</span>
+          <button className="logout-btn" onClick={handleLogout} aria-label="Đăng xuất" title="Đăng xuất">
+            <LogOut size={16} />
           </button>
         </div>
       </aside>

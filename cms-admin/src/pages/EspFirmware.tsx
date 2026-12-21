@@ -429,7 +429,7 @@ const EspFirmware: React.FC = () => {
                 <th>Size</th>
                 <th>SHA-256</th>
                 <th>Uploaded</th>
-                <th>Actions</th>
+                <th>Thao tác</th>
               </tr>
             </thead>
             <tbody>

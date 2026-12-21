@@ -128,13 +128,13 @@ const Chargers: React.FC = () => {
           <Search size={20} />
           <input
             type="text"
-            placeholder="Search by device ID, name, user ID or email..."
+            placeholder="Tìm mã máy, tên, userId hoặc email…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
         </div>
         <button type="submit" className="btn btn-primary">
-          Search
+          Tìm
         </button>
       </form>
 
@@ -147,12 +147,12 @@ const Chargers: React.FC = () => {
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>Device ID</th>
-                  <th>Device Name</th>
-                  <th>User</th>
+                  <th>Mã máy</th>
+                  <th>Tên máy</th>
+                  <th>Chủ máy</th>
                   <th>Firmware</th>
-                  <th>Last Updated</th>
-                  <th>Actions</th>
+                  <th>Cập nhật lần cuối</th>
+                  <th>Thao tác</th>
                 </tr>
               </thead>
               <tbody>
@@ -306,7 +306,7 @@ const Chargers: React.FC = () => {
                   <ChevronLeft size={20} />
                 </button>
                 <span>
-                  Page {chargers.page} of {chargers.totalPages}
+                  Trang {chargers.page} / {chargers.totalPages}
                 </span>
                 <button
                   className="btn-icon"

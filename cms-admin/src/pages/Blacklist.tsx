@@ -147,11 +147,11 @@ const Blacklist: React.FC = () => {
           <table className="data-table">
             <thead>
               <tr>
-                <th>Device ID</th>
+                <th>Mã máy</th>
                 <th>User ID</th>
                 <th>Reason</th>
                 <th>Added At</th>
-                <th>Actions</th>
+                <th>Thao tác</th>
               </tr>
             </thead>
             <tbody>

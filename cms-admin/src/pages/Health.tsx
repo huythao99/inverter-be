@@ -84,9 +84,8 @@ const Health: React.FC = () => {
         <div>
           <h1>Sức khoẻ inverter</h1>
           <p>
-            Inverters with problems first. Built from telemetry and the reports devices already
-            send; refreshes every minute.
-            {summary && <span className="muted"> Updated {ago(summary.generatedAt)}.</span>}
+            Máy có vấn đề xếp trước. Tổng hợp từ telemetry và báo cáo máy gửi lên, tự làm mới mỗi phút.
+            {summary && <span className="muted"> Cập nhật {ago(summary.generatedAt)}.</span>}
           </p>
         </div>
         <button className="btn btn-secondary" onClick={load} disabled={loading}>
@@ -99,10 +98,10 @@ const Health: React.FC = () => {
         <>
           <div className="stats-grid">
             {[
-              { k: '', label: 'Inverters', value: summary.total, icon: Cpu, cls: 'blue' },
+              { k: '', label: 'Inverter', value: summary.total, icon: Cpu, cls: 'blue' },
               { k: 'online', label: 'Online', value: summary.online, icon: Wifi, cls: 'green' },
               { k: 'offline', label: 'Offline', value: summary.offline, icon: WifiOff, cls: 'orange' },
-              { k: 'problems', label: 'With problems', value: summary.withProblems, icon: AlertTriangle, cls: 'red' },
+              { k: 'problems', label: 'Có vấn đề', value: summary.withProblems, icon: AlertTriangle, cls: 'red' },
             ].map((c) => (
               <button
                 key={c.label}
@@ -184,18 +183,18 @@ const Health: React.FC = () => {
           <Search size={20} />
           <input
             type="text"
-            placeholder="Device ID, name or user ID..."
+            placeholder="Mã máy, tên hoặc userId…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
         </div>
         <select value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort">
-          <option value="">Most problems first</option>
-          <option value="lastData">Longest offline</option>
-          <option value="boots">Most reboots (24 h)</option>
+          <option value="">Nhiều vấn đề nhất</option>
+          <option value="lastData">Offline lâu nhất</option>
+          <option value="boots">Khởi động lại nhiều nhất (24 giờ)</option>
         </select>
         <button type="submit" className="btn btn-primary">
-          Search
+          Tìm
         </button>
       </form>
 
@@ -223,14 +222,14 @@ const Health: React.FC = () => {
         <table className="data-table health-table">
           <thead>
             <tr>
-              <th>Device</th>
-              <th>Status</th>
+              <th>Thiết bị</th>
+              <th>Trạng thái</th>
               <th>Firmware</th>
-              <th>Boots 24h</th>
-              <th>Link</th>
-              <th>Heap min</th>
+              <th>Khởi động 24h</th>
+              <th>Kết nối</th>
+              <th>Heap thấp nhất</th>
               <th>STM32 UART</th>
-              <th>Issues</th>
+              <th>Vấn đề</th>
             </tr>
           </thead>
           <tbody>
@@ -300,7 +299,7 @@ const Health: React.FC = () => {
             )}
           </tbody>
         </table>
-        {loading && rows.length === 0 && <div className="loading">Loading...</div>}
+        {loading && rows.length === 0 && <div className="loading">Đang tải…</div>}
       </div>
 
       {pages > 1 && (
@@ -309,7 +308,7 @@ const Health: React.FC = () => {
             <ChevronLeft size={20} />
           </button>
           <span>
-            Page {page} of {pages} · {total.toLocaleString()} devices
+            Trang {page} / {pages} · {total.toLocaleString()} devices
           </span>
           <button className="btn-icon" disabled={page >= pages} onClick={() => setPage(page + 1)}>
             <ChevronRight size={20} />
