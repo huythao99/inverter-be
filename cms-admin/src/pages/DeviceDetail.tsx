@@ -465,12 +465,22 @@ const DeviceDetail: React.FC = () => {
       />
 
       {data?.device && (() => {
-        // Khung hoà lưới: gridTiePower = công suất phát (xả pin), gridPower = lưới (+ lấy / − đẩy).
-        const pv = realtimeData?.data?.parsedValue ?? data?.data?.parsedValue ?? null;
-        const num = (v: unknown) => (typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN);
-        const e = num(pv?.gridTiePower);
-        const g = num(pv?.gridPower);
+        // Khung hoà lưới là chuỗi '$..#..#gridPower#vBat#gridTiePower#nhiệt#ngắt áp#giới hạn'
+        // (giống parseLive ở backend): [2] lưới (+ lấy / − đẩy), [4] công suất phát (xả pin).
+        const raw = realtimeData?.data?.value ?? data?.data?.value ?? '';
+        const parts = typeof raw === 'string' ? raw.replace(/\$/g, '').split('#') : [];
+        const at = (i: number) => {
+          const v = parseFloat(parts[i]);
+          return parts.length >= 8 && Number.isFinite(v) ? v : NaN;
+        };
+        const g = at(2);
+        const vbat = at(3);
+        const e = at(4);
+        const temp = at(5);
+        const cut = at(6);
+        const limit = at(7);
         const w = (v: number) => (Number.isFinite(v) ? `${Math.round(v).toLocaleString('vi-VN')} W` : '—');
+        const f1 = (v: number, unit: string) => (Number.isFinite(v) ? `${v.toLocaleString('vi-VN', { maximumFractionDigits: 1 })} ${unit}` : '—');
         return (
           <EnergyFlowCard
             sub={
@@ -492,6 +502,14 @@ const DeviceDetail: React.FC = () => {
             ]}
             hubValue={Number.isFinite(e) ? w(e) : '—'}
             hubLabel="Biến tần"
+            footer={
+              <div className="ef-stats">
+                <div><small>Áp pin</small><b>{f1(vbat, 'V')}</b></div>
+                <div><small>Nhiệt độ</small><b>{f1(temp, '°C')}</b></div>
+                <div><small>Ngắt xả ở</small><b>{f1(cut, 'V')}</b></div>
+                <div><small>Giới hạn công suất</small><b>{w(limit)}</b></div>
+              </div>
+            }
           />
         );
       })()}
