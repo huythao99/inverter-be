@@ -17,7 +17,7 @@ import RunSourceCard from '../components/RunSourceCard';
 import { ActivityPanel, DeviceHealthPanel } from '../components/DevicePanels';
 import type { StmOtaLive } from '../components/StmFirmwareCard';
 import DeviceHeader from '../components/DeviceHeader';
-import EnergyFlowCard from '../components/EnergyFlowCard';
+import EnergyFlowCard, { dirOf } from '../components/EnergyFlowCard';
 import {
   Cpu,
   Settings,
@@ -491,17 +491,25 @@ const DeviceDetail: React.FC = () => {
                   : 'Chưa có dữ liệu'
             }
             live={isConnected && !!realtimeData}
-            left={[{ tone: 'battery', label: 'Pin xả', value: Number.isFinite(e) ? w(e / 0.94) : '—' }]}
-            rightNodes={[
+            nodes={[
+              { slot: 'L', tone: 'battery', label: 'Pin xả (ước tính)', value: Number.isFinite(e) ? w(e / 0.94) : '—' },
+              { slot: 'R1', tone: 'home', label: 'Nhà dùng (ước tính)', value: Number.isFinite(e) && Number.isFinite(g) ? w(Math.max(0, g + e)) : '—' },
               {
+                slot: 'R2',
                 tone: 'grid',
-                label: Number.isFinite(g) && g <= -30 ? 'Đẩy lưới' : 'Lấy lưới',
+                label: !Number.isFinite(g) || Math.abs(g) < 30 ? 'Lưới' : g > 0 ? 'Lấy lưới' : 'Đẩy lưới',
                 value: Number.isFinite(g) ? w(Math.abs(g)) : '—',
               },
-              { tone: 'home', label: 'Nhà dùng', value: Number.isFinite(e) && Number.isFinite(g) ? w(g + e) : '—' },
+            ]}
+            links={[
+              // Pin → biến tần → nhà: chỉ một chiều (máy hoà lưới không sạc pin).
+              { from: 'L', to: 'HUB', tone: 'battery', dir: dirOf(e) === 'fwd' ? 'fwd' : 'idle' },
+              { from: 'HUB', to: 'R1', tone: 'home', dir: dirOf(e) === 'fwd' ? 'fwd' : 'idle' },
+              // Lưới nối với nhà: + lấy (lưới → nhà), − đẩy (nhà → lưới).
+              { from: 'R2', to: 'R1', tone: 'grid', dir: dirOf(g) },
             ]}
             hubValue={Number.isFinite(e) ? w(e) : '—'}
-            hubLabel="Biến tần"
+            hubLabel="Biến tần phát"
             footer={
               <div className="ef-stats">
                 <div><small>Áp pin</small><b>{f1(vbat, 'V')}</b></div>

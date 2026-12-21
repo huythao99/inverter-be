@@ -29,7 +29,7 @@ import {
   Zap,
 } from 'lucide-react';
 import DeviceHeader from '../components/DeviceHeader';
-import EnergyFlowCard from '../components/EnergyFlowCard';
+import EnergyFlowCard, { dirOf } from '../components/EnergyFlowCard';
 import {
   CONFIG_LABEL,
   IST_LABEL,
@@ -435,28 +435,36 @@ const HybridDetail: React.FC = () => {
         const n = (v?: string) => (v === undefined || v === '' ? NaN : Number(v));
         const pinv = n(tlm.PINV);
         const pgrid = n(tlm.PGRID);
+        const load = pinv + pgrid;
         const w = (v: number) => (Number.isFinite(v) ? `${Math.round(v).toLocaleString('vi-VN')} W` : '—');
         const at = liveTlm ? 'Trực tiếp' : details.data?.tlmAt ? `Bản tin lúc ${new Date(details.data.tlmAt).toLocaleString('vi-VN')}` : 'Chưa có telemetry';
         return (
           <EnergyFlowCard
             sub={`Telemetry $TLM · ${at}`}
-            live={online && Number.isFinite(pinv)}
-            left={[
+            live={online && !!liveTlm}
+            nodes={[
               {
+                slot: 'L',
                 tone: 'battery',
-                label: `${Number.isFinite(pinv) && pinv < 0 ? 'Sạc pin' : 'Xả pin'}${tlm.VBAT ? ` · ${tlm.VBAT} V` : ''}`,
+                label: `${dirOf(pinv) === 'rev' ? 'Đang sạc' : dirOf(pinv) === 'fwd' ? 'Đang xả' : 'Pin'}${tlm.VBAT ? ` · ${tlm.VBAT} V` : ''}`,
                 value: Number.isFinite(pinv) ? w(Math.abs(pinv)) : '—',
               },
-            ]}
-            rightNodes={[
               {
+                slot: 'R1',
                 tone: 'grid',
-                label: Number.isFinite(pgrid) && pgrid < 0 ? 'Đẩy lưới' : 'Lấy lưới',
+                label: dirOf(pgrid) === 'fwd' ? 'Lấy lưới' : dirOf(pgrid) === 'rev' ? 'Đẩy lưới' : 'Lưới',
                 value: Number.isFinite(pgrid) ? w(Math.abs(pgrid)) : '—',
               },
-              { tone: 'home', label: 'Tải', value: Number.isFinite(pinv) && Number.isFinite(pgrid) ? w(pinv + pgrid) : '—' },
+              { slot: 'R2', tone: 'home', label: 'Tải', value: Number.isFinite(load) ? w(Math.max(0, load)) : '—' },
             ]}
-            hubValue={Number.isFinite(pinv) ? w(Math.abs(pinv)) : '—'}
+            links={[
+              // PINV: + pin xả qua biến tần, − biến tần sạc pin.
+              { from: 'L', to: 'HUB', tone: 'battery', dir: dirOf(pinv) },
+              // PGRID: + lưới vào biến tần (lấy), − biến tần ra lưới (đẩy).
+              { from: 'R1', to: 'HUB', tone: 'grid', dir: dirOf(pgrid) },
+              { from: 'HUB', to: 'R2', tone: 'home', dir: dirOf(load) === 'fwd' ? 'fwd' : 'idle' },
+            ]}
+            hubValue={dirOf(pinv) === 'fwd' ? 'Đang xả' : dirOf(pinv) === 'rev' ? 'Đang sạc' : Number.isFinite(pinv) ? 'Chờ' : '—'}
             hubLabel="Biến tần"
             footer={
               <div className="ef-stats">

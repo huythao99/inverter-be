@@ -1,14 +1,28 @@
 import React from 'react';
 
-// Sơ đồ năng lượng trực tiếp (theo thiết kế CMS mới): nút bên trái / phải nối
-// về lõi biến tần bằng chuỗi chấm, chạy khi có dữ liệu trực tiếp.
+// Sơ đồ năng lượng trực tiếp. Mỗi loại máy tự khai báo các nút (theo ô vị trí)
+// và các đường nối kèm hướng dòng điện, nên sơ đồ vẽ đúng cách đấu nối thật:
+//   hoà lưới: Pin → Biến tần → Nhà ↔ Lưới
+//   hybrid:   Pin ↔ Biến tần ↔ Lưới, Biến tần → Tải
+// Chấm chạy theo hướng dòng điện, đứng yên khi ~0 W hoặc không có dữ liệu trực tiếp.
 
 export type FlowTone = 'solar' | 'battery' | 'grid' | 'home';
+/** Ô vị trí: trái (L), phải giữa (R), phải trên (R1), phải dưới (R2), lõi (HUB). */
+export type FlowSlot = 'L' | 'R' | 'R1' | 'R2' | 'HUB';
+/** fwd = điện chạy from → to; rev = to → from; idle = không có dòng. */
+export type FlowDir = 'fwd' | 'rev' | 'idle';
 
 export interface FlowNode {
+  slot: Exclude<FlowSlot, 'HUB'>;
   tone: FlowTone;
   label: string;
   value: string;
+}
+export interface FlowLink {
+  from: FlowSlot;
+  to: FlowSlot;
+  tone: FlowTone;
+  dir: FlowDir;
 }
 
 const LINE: Record<FlowTone, string> = {
@@ -59,7 +73,7 @@ function useCompact() {
   return c;
 }
 
-const Node: React.FC<{ n: FlowNode }> = ({ n }) => (
+const NodeView: React.FC<{ n: FlowNode }> = ({ n }) => (
   <div className="ef-node">
     <span className={`ef-icon t-${n.tone}`}>
       <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -75,24 +89,49 @@ const EnergyFlowCard: React.FC<{
   title?: string;
   sub?: React.ReactNode;
   right?: React.ReactNode;
-  left: FlowNode[];
-  rightNodes: FlowNode[];
+  nodes: FlowNode[];
+  links: FlowLink[];
   hubValue: string;
   hubLabel: string;
+  /** Dữ liệu trực tiếp: chấm chạy. Dữ liệu lưu: đường có màu nhưng đứng yên. */
   live: boolean;
   footer?: React.ReactNode;
-}> = ({ title = 'Năng lượng trực tiếp', sub, right, left, rightNodes, hubValue, hubLabel, live, footer }) => {
+  note?: React.ReactNode;
+}> = ({ title = 'Năng lượng trực tiếp', sub, right, nodes, links, hubValue, hubLabel, live, footer, note }) => {
   const compact = useCompact();
   const { W, H, HUB_R, ICON, NODE_W, NODE_H } = compact ? SIZES.compact : SIZES.normal;
-  // Tâm biểu tượng của nút: 1 nút -> giữa cột; 2 nút -> trên / dưới.
-  const iconY = (count: number) => (count === 1 ? [(H - NODE_H) / 2 + ICON / 2] : [ICON / 2, H - NODE_H + ICON / 2]);
-  const curve = (x1: number, y1: number, x2: number, y2: number) =>
-    `M${x1} ${y1} C ${(x1 + x2) / 2} ${y1}, ${(x1 + x2) / 2} ${y2}, ${x2} ${y2}`;
-  const lx = NODE_W / 2 + ICON / 2;
-  const rx = W - NODE_W / 2 - ICON / 2;
-  const line = (key: string, d: string, tone: FlowTone) => (
-    <path key={key} d={d} fill="none" stroke={live ? LINE[tone] : '#D5DAE1'} strokeWidth={3} strokeLinecap="round" strokeDasharray="2 8" className={live ? 'ef-dots' : ''} />
-  );
+  const has = (s: FlowSlot) => nodes.some((n) => n.slot === s);
+  const rightTwo = has('R1') || has('R2');
+
+  // Tâm biểu tượng của từng ô.
+  const cx = { L: NODE_W / 2, R: W - NODE_W / 2, R1: W - NODE_W / 2, R2: W - NODE_W / 2, HUB: W / 2 };
+  const cy = {
+    L: (H - NODE_H) / 2 + ICON / 2,
+    R: (H - NODE_H) / 2 + ICON / 2,
+    R1: ICON / 2,
+    R2: H - NODE_H + ICON / 2,
+    HUB: H / 2,
+  };
+  const r = (s: FlowSlot) => (s === 'HUB' ? HUB_R : ICON / 2);
+
+  // Đường từ mép ô a tới mép ô b: ngang thì cong chữ S, dọc (R1 ↔ R2) thì thẳng.
+  const pathOf = (a: FlowSlot, b: FlowSlot) => {
+    const vertical = Math.abs(cx[a] - cx[b]) < 1;
+    if (vertical) {
+      const down = cy[b] > cy[a];
+      // Bỏ qua phần chữ dưới biểu tượng trên để đường không đè lên số.
+      const y1 = cy[a] + (down ? NODE_H - ICON / 2 + 2 : -r(a));
+      const y2 = cy[b] + (down ? -r(b) : NODE_H - ICON / 2 + 2);
+      return `M${cx[a]} ${y1} L${cx[b]} ${y2}`;
+    }
+    const sx = cx[b] > cx[a] ? 1 : -1;
+    const x1 = cx[a] + sx * r(a);
+    const x2 = cx[b] - sx * r(b);
+    const mx = (x1 + x2) / 2;
+    return `M${x1} ${cy[a]} C ${mx} ${cy[a]}, ${mx} ${cy[b]}, ${x2} ${cy[b]}`;
+  };
+
+  const slotNodes = (slots: FlowSlot[]) => nodes.filter((n) => slots.includes(n.slot));
   return (
     <section className="ov-card ef-card">
       <div className="ef-head">
@@ -105,20 +144,39 @@ const EnergyFlowCard: React.FC<{
       <div className={`ef-scroll ${compact ? 'compact' : ''}`}>
         <div className="ef-stage" style={{ width: W, height: H }}>
           <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="ef-links" aria-hidden="true">
-            {left.map((n, i) => line(`l${i}`, curve(lx, iconY(left.length)[i], W / 2 - HUB_R, H / 2), n.tone))}
-            {rightNodes.map((n, i) => line(`r${i}`, curve(W / 2 + HUB_R, H / 2, rx, iconY(rightNodes.length)[i]), n.tone))}
+            {links.map((l, i) => (
+              <path
+                key={i}
+                d={pathOf(l.from, l.to)}
+                fill="none"
+                stroke={l.dir === 'idle' ? '#D5DAE1' : LINE[l.tone]}
+                strokeWidth={3}
+                strokeLinecap="round"
+                strokeDasharray="2 8"
+                className={live && l.dir !== 'idle' ? `ef-dots ${l.dir === 'rev' ? 'rev' : ''}` : ''}
+              />
+            ))}
           </svg>
-          <div className={`ef-col ${left.length > 1 ? 'two' : ''}`}>{left.map((n) => <Node key={n.label} n={n} />)}</div>
+          <div className="ef-col">{slotNodes(['L']).map((n) => <NodeView key={n.slot} n={n} />)}</div>
           <div className={`ef-hub ${live ? 'live' : ''}`}>
             <b>{hubValue}</b>
             <small>{hubLabel}</small>
           </div>
-          <div className={`ef-col ${rightNodes.length > 1 ? 'two' : ''}`}>{rightNodes.map((n) => <Node key={n.label} n={n} />)}</div>
+          <div className={`ef-col ${rightTwo ? 'two' : ''}`}>
+            {slotNodes(rightTwo ? ['R1', 'R2'] : ['R']).map((n) => (
+              <NodeView key={n.slot} n={n} />
+            ))}
+          </div>
         </div>
       </div>
+      {note && <p className="ef-note">{note}</p>}
       {footer}
     </section>
   );
 };
 
 export default EnergyFlowCard;
+
+/** Hướng theo dấu công suất, coi |p| < ngưỡng là không có dòng (nhiễu đo). */
+export const dirOf = (p: number, threshold = 30): FlowDir =>
+  !Number.isFinite(p) || Math.abs(p) < threshold ? 'idle' : p > 0 ? 'fwd' : 'rev';

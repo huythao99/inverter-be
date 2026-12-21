@@ -395,3 +395,8 @@ a { color: var(--primary-text); }
   .dh-title h1 { font-size: 22px; line-height: 28px; }
   .dh-actions, .dh-actions .btn { width: 100%; }
 }
+
+/* Chấm chạy ngược chiều đường vẽ (vd. pin đang sạc, đang đẩy lưới). */
+@keyframes ef-dash-rev { to { stroke-dashoffset: 20; } }
+.ef-dots.rev { animation-name: ef-dash-rev; }
+.ef-note { margin: 8px 0 0; font-size: 12px; color: var(--text-light); text-align: center; }
