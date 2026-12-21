@@ -50,6 +50,12 @@ const Layout: React.FC = () => {
 
   return (
     <div className="app-layout">
+      {/* Thanh trên cùng trên điện thoại (logo + tên), nút menu nằm đè bên trái */}
+      <div className="mobile-topbar" aria-hidden="true">
+        <img src={logo} alt="" />
+        <span>GTI Control</span>
+      </div>
+
       {/* Mobile menu button */}
       <button
         className="mobile-menu-btn"

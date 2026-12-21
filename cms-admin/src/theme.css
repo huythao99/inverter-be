@@ -191,7 +191,7 @@ a { color: var(--primary-text); }
 .ov-row-bar span { background: var(--primary); }
 
 /* ---------- Bảng ---------- */
-.table-container { padding: 0; overflow: hidden; }
+.table-container { padding: 0; overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; }
 .table-container > h3 { padding: 20px 20px 0; }
 .data-table th {
   background: #fafbfc; color: var(--text-light); font-size: 12px; font-weight: 600;
@@ -261,3 +261,44 @@ a { color: var(--primary-text); }
 /* Ô thao tác trong bảng: giữ là ô bảng để đường kẻ thẳng hàng. */
 .data-table td.actions { display: table-cell; white-space: nowrap; }
 .data-table td.actions > * + * { margin-left: 6px; }
+
+/* Bảng nằm trong thẻ (tab chi tiết, rollout, STM...) cuộn ngang trong thẻ,
+   không đẩy cả trang rộng ra trên điện thoại. */
+.tab-content, .rollout-card, .stm-card, .settings-card { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+
+/* Nút chính bị vô hiệu: giữ màu xanh, chỉ mờ đi. */
+.btn-primary:disabled { background: var(--primary-dark); border-color: var(--primary-dark); color: #fff; opacity: 0.45; cursor: not-allowed; }
+
+/* ---------- Đăng nhập ---------- */
+.login-page {
+  background: radial-gradient(circle at 85% 0%, rgba(255, 197, 49, 0.22), transparent 32%), linear-gradient(180deg, #dceeff 0%, #f4f5f7 55%);
+  padding: 24px 16px;
+}
+.login-card { border: 1px solid var(--border); border-radius: 20px; box-shadow: var(--shadow-lg); }
+.login-header img { width: 72px; height: 72px; margin-bottom: 12px; }
+.login-header h1 { font-size: 24px; font-weight: 700; color: var(--text); }
+.login-header p { color: var(--text-2); }
+.login-form .btn-primary { width: 100%; height: 46px; }
+.error-message { border-radius: 12px; }
+
+/* ---------- Thanh trên cùng (điện thoại) ---------- */
+.mobile-topbar { display: none; }
+@media (max-width: 768px) {
+  .mobile-topbar {
+    display: flex; align-items: center; gap: 10px;
+    position: fixed; top: 0; left: 0; right: 0; height: 56px; z-index: 90;
+    padding: 0 16px 0 64px; background: rgba(255, 255, 255, 0.92);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border-bottom: 1px solid var(--border);
+  }
+  .mobile-topbar img { width: 28px; height: 28px; }
+  .mobile-topbar span { font-size: 15px; font-weight: 700; color: var(--text); }
+  .mobile-menu-btn { top: 8px; left: 12px; width: 40px; height: 40px; padding: 0; display: flex !important; align-items: center; justify-content: center; box-shadow: none; }
+  /* Thanh bên mở: chừa chỗ cho nút đóng ở góc trên trái. */
+  .sidebar-header { padding-left: 52px; }
+  .main-content { padding-top: 76px; }
+}
+
+/* iPhone tự phóng to trang khi chạm vào ô nhập có chữ < 16px: giữ 16px trên điện thoại. */
+@media (max-width: 768px) {
+  input, select, textarea { font-size: 16px !important; }
+}
