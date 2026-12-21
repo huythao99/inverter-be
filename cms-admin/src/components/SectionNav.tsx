@@ -1,15 +1,17 @@
 import React from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
-  BatteryCharging,
   CircuitBoard,
-  Cpu,
   FlaskConical,
   HardDriveUpload,
   Rocket,
-  Shuffle,
 } from 'lucide-react';
 import Segmented from './Segmented';
+import DeviceKindIcon from './DeviceKindIcon';
+
+const InverterIcon: React.FC<{ size?: number }> = ({ size }) => <DeviceKindIcon kind="inverter" size={size} />;
+const ChargerIcon: React.FC<{ size?: number }> = ({ size }) => <DeviceKindIcon kind="charger" size={size} />;
+const HybridIcon: React.FC<{ size?: number }> = ({ size }) => <DeviceKindIcon kind="hybrid" size={size} />;
 
 type DeviceType = 'inverter' | 'charger' | 'hybrid';
 
@@ -40,9 +42,9 @@ export const DeviceTypeSwitch: React.FC<{ subtitle?: React.ReactNode }> = ({ sub
         value={current}
         onChange={(v) => navigate(DEVICE_ROUTES[v])}
         options={[
-          { value: 'inverter', label: 'Inverter', icon: Cpu },
-          { value: 'charger', label: 'Charger', icon: BatteryCharging },
-          { value: 'hybrid', label: 'Hybrid', icon: Shuffle },
+          { value: 'inverter', label: 'Hoà lưới', icon: InverterIcon },
+          { value: 'charger', label: 'Bộ sạc', icon: ChargerIcon },
+          { value: 'hybrid', label: 'Hybrid', icon: HybridIcon },
         ]}
       />
     </header>

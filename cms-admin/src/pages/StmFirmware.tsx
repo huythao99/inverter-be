@@ -469,8 +469,8 @@ const StmFirmware: React.FC = () => {
                 <th>Size</th>
                 <th>CRC32</th>
                 <th>Built</th>
-                <th>Status</th>
-                <th>Actions</th>
+                <th>Trạng thái</th>
+                <th>Thao tác</th>
               </tr>
             </thead>
             <tbody>

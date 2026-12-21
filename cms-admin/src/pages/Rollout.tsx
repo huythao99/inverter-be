@@ -152,7 +152,7 @@ const Rollout: React.FC = () => {
       {error && <p className="notice notice-warn">{error}</p>}
 
       {loading && !active && history.length === 0 ? (
-        <div className="loading">Loading...</div>
+        <div className="loading">Đang tải…</div>
       ) : active ? (
         <ActiveRollout
           r={active}
@@ -199,7 +199,7 @@ const Rollout: React.FC = () => {
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>Device</th>
+                  <th>Thiết bị</th>
                   <th>State</th>
                   <th>From</th>
                   <th>Last OTA report</th>
@@ -242,7 +242,7 @@ const Rollout: React.FC = () => {
                 <ChevronLeft size={20} />
               </button>
               <span>
-                Page {devPage} of {Math.ceil(devices.total / 50)}
+                Trang {devPage} / {Math.ceil(devices.total / 50)}
               </span>
               <button
                 className="btn-icon"
@@ -280,7 +280,7 @@ const Rollout: React.FC = () => {
                 <tr>
                   <th>Version</th>
                   <th>From</th>
-                  <th>Status</th>
+                  <th>Trạng thái</th>
                   <th>Reached</th>
                   <th>Started</th>
                   <th>By</th>

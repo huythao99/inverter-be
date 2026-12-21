@@ -18,6 +18,7 @@ import Rollout from './pages/Rollout';
 import Settings from './pages/Settings';
 import Technicians from './pages/Technicians';
 import './App.css';
+import './theme.css';
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { isAuthenticated, isLoading } = useAuth();

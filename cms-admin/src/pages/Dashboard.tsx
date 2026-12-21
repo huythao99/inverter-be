@@ -9,8 +9,9 @@ import {
   type CmsHybridDashboard,
   type HealthIssue,
 } from '../services/api';
-import { Cpu, BatteryCharging, Shuffle, Wifi, AlertTriangle, Users, PlusCircle, RefreshCw, Zap } from 'lucide-react';
+import { Cpu, Wifi, AlertTriangle, Users, PlusCircle, RefreshCw, Zap } from 'lucide-react';
 import { ISSUE_META, ISSUE_ORDER } from '../components/health-meta';
+import DeviceKindIcon, { type DeviceKind } from '../components/DeviceKindIcon';
 import NewDevicesChart from '../components/NewDevicesChart';
 
 // "Tổng quan": what an operator needs at a glance — how many devices, how
@@ -80,6 +81,7 @@ function Kpi({
 
 function ProductCard({
   icon,
+  kind,
   name,
   to,
   total,
@@ -87,6 +89,7 @@ function ProductCard({
   rows,
 }: {
   icon: React.ReactNode;
+  kind: DeviceKind;
   name: string;
   to: string;
   total?: number;
@@ -98,7 +101,7 @@ function ProductCard({
   return (
     <Link to={to} className="ov-card ov-product">
       <div className="ov-product-head">
-        <span className="ov-product-icon">{icon}</span>
+        <span className={`ov-product-icon k-${kind}`}>{icon}</span>
         <span className="ov-product-name">{name}</span>
         <span className="ov-product-total">{known ? nf.format(total!) : '—'}</span>
       </div>
@@ -215,8 +218,6 @@ const Dashboard: React.FC = () => {
         </button>
       </header>
 
-      <NewDevicesChart />
-
       <div className="stats-grid">
         <Kpi icon={<Cpu size={24} />} tone="blue" value={nf.format(totals.devices)} label="Thiết bị" sub="Inverter + bộ sạc + hybrid" />
         <Kpi
@@ -253,8 +254,9 @@ const Dashboard: React.FC = () => {
       <h2 className="ov-section-title">Theo loại thiết bị</h2>
       <div className="ov-products">
         <ProductCard
-          icon={<Cpu size={20} />}
-          name="Inverter hoà lưới"
+          icon={<DeviceKindIcon kind="inverter" />}
+          kind="inverter"
+          name="Hoà lưới"
           to="/devices"
           total={inv.total}
           online={inv.online}
@@ -265,7 +267,8 @@ const Dashboard: React.FC = () => {
           ]}
         />
         <ProductCard
-          icon={<BatteryCharging size={20} />}
+          icon={<DeviceKindIcon kind="charger" />}
+          kind="charger"
           name="Bộ sạc MPPT"
           to="/chargers"
           total={charger?.totalDevices}
@@ -276,8 +279,9 @@ const Dashboard: React.FC = () => {
           ]}
         />
         <ProductCard
-          icon={<Shuffle size={20} />}
-          name="Inverter hybrid"
+          icon={<DeviceKindIcon kind="hybrid" />}
+          kind="hybrid"
+          name="Hybrid"
           to="/hybrids"
           total={hybrid?.totalDevices}
           online={hybrid?.onlineDevices}
@@ -288,6 +292,8 @@ const Dashboard: React.FC = () => {
           ]}
         />
       </div>
+
+      <NewDevicesChart />
 
       {health && (
         <div className="ov-two">
