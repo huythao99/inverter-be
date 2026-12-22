@@ -30,6 +30,7 @@ import {
 } from 'lucide-react';
 import DeviceHeader from '../components/DeviceHeader';
 import EnergyFlowCard, { dirOf } from '../components/EnergyFlowCard';
+import { hybridFlow } from '../components/hybrid-flow';
 import {
   CONFIG_LABEL,
   IST_LABEL,
@@ -431,11 +432,8 @@ const HybridDetail: React.FC = () => {
       )}
 
       {(() => {
-        // $TLM: PINV (+ xả pin / − sạc), PGRID (+ lấy / − đẩy), tải = PINV + PGRID.
-        const n = (v?: string) => (v === undefined || v === '' ? NaN : Number(v));
-        const pinv = n(tlm.PINV);
-        const pgrid = n(tlm.PGRID);
-        const load = pinv + pgrid;
+        // $TLM: PINV (+ xả pin / − sạc), PGRID (+ lấy / − đẩy); tải xem hybrid-flow.ts.
+        const { pinv, pgrid, load, gridThrough, gridNote } = hybridFlow(tlm);
         const w = (v: number) => (Number.isFinite(v) ? `${Math.round(v).toLocaleString('vi-VN')} W` : '—');
         const at = liveTlm ? 'Trực tiếp' : details.data?.tlmAt ? `Bản tin lúc ${new Date(details.data.tlmAt).toLocaleString('vi-VN')}` : 'Chưa có telemetry';
         return (
@@ -452,16 +450,17 @@ const HybridDetail: React.FC = () => {
               {
                 slot: 'R1',
                 tone: 'grid',
-                label: dirOf(pgrid) === 'fwd' ? 'Lấy lưới' : dirOf(pgrid) === 'rev' ? 'Đẩy lưới' : 'Lưới',
+                label:
+                  gridNote ?? (dirOf(pgrid) === 'fwd' ? 'Lấy lưới' : dirOf(pgrid) === 'rev' ? 'Đẩy lưới' : 'Lưới'),
                 value: Number.isFinite(pgrid) ? w(Math.abs(pgrid)) : '—',
               },
-              { slot: 'R2', tone: 'home', label: 'Tải', value: Number.isFinite(load) ? w(Math.max(0, load)) : '—' },
+              { slot: 'R2', tone: 'home', label: 'Tải', value: Number.isFinite(load) ? w(load) : '—' },
             ]}
             links={[
               // PINV: + pin xả qua biến tần, − biến tần sạc pin.
               { from: 'L', to: 'HUB', tone: 'battery', dir: dirOf(pinv) },
               // PGRID: + lưới vào biến tần (lấy), − biến tần ra lưới (đẩy).
-              { from: 'R1', to: 'HUB', tone: 'grid', dir: dirOf(pgrid) },
+              { from: 'R1', to: 'HUB', tone: 'grid', dir: dirOf(gridThrough) },
               { from: 'HUB', to: 'R2', tone: 'home', dir: dirOf(load) === 'fwd' ? 'fwd' : 'idle' },
             ]}
             hubValue={dirOf(pinv) === 'fwd' ? 'Đang xả' : dirOf(pinv) === 'rev' ? 'Đang sạc' : Number.isFinite(pinv) ? 'Chờ' : '—'}
