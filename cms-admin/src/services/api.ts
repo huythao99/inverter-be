@@ -936,3 +936,34 @@ export const addTechnicianDevices = (id: string, body: { ids: string; note?: str
     body,
   );
 export const removeTechnicianDevice = (assignmentId: string) => api.delete(`/technicians/devices/${assignmentId}`);
+
+// Thiết bị lạ: clients on customers' app accounts that are not our app / web
+export type ClientDecision = 'default' | 'block' | 'allow';
+export interface UnknownClient {
+  id: string;
+  channel: 'mqtt' | 'api';
+  /** MQTT client id, or HTTP User-Agent. */
+  client: string;
+  userId: string;
+  ownerEmail: string | null;
+  decision: ClientDecision;
+  /** What happens now (decision + mode). */
+  blocked: boolean;
+  lastDeviceId: string | null;
+  firstSeenAt: string;
+  lastSeenAt: string;
+  decidedBy: string | null;
+  decidedAt: string | null;
+}
+export interface ClientAccess {
+  mode: 'watch' | 'block';
+  modeBy: string | null;
+  modeAt: string | null;
+  /** null: the broker never sent a client name, so MQTT can't be filtered. */
+  mqttNamesSeenAt: string | null;
+  clients: UnknownClient[];
+}
+export const getClientAccess = () => api.get<ClientAccess>('/client-access');
+export const setClientAccessMode = (mode: ClientAccess['mode']) => api.patch<ClientAccess>('/client-access', { mode });
+export const decideClient = (id: string, decision: ClientDecision) =>
+  api.patch<ClientAccess>(`/client-access/${id}`, { decision });

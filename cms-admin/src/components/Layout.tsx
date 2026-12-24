@@ -13,6 +13,7 @@ import {
   HeartPulse,
   UserCheck,
   Rocket,
+  MonitorX,
 } from 'lucide-react';
 import logo from '../assets/logo.svg';
 
@@ -43,6 +44,7 @@ const Layout: React.FC = () => {
     { to: '/rollout', icon: Rocket, label: 'Rollout', match: ['/rollout'] },
     { to: '/technicians', icon: UserCheck, label: 'Kỹ thuật viên', match: ['/technicians'] },
     { to: '/blacklist', icon: ShieldOff, label: 'Danh sách chặn', match: ['/blacklist'] },
+    { to: '/client-access', icon: MonitorX, label: 'Thiết bị lạ', match: ['/client-access'] },
     { to: '/settings', icon: Settings, label: 'Cài đặt', match: ['/settings'] },
   ];
   const isActive = (match: string[]) =>

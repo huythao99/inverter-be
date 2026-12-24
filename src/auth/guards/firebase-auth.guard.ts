@@ -16,6 +16,7 @@ import {
   TechnicianService,
   parseTechnicianPath,
 } from '../../services/technician.service';
+import { ClientAccessService } from '../../services/client-access.service';
 import type { TechnicianLevel } from '../../models/technician.schema';
 
 /** request.user while reading a device shared read-only. */
@@ -45,6 +46,7 @@ export class FirebaseAuthGuard extends AuthGuard('firebase') {
   constructor(
     @Optional() private readonly viewers?: DeviceViewerService,
     @Optional() private readonly technicians?: TechnicianService,
+    @Optional() private readonly clientAccess?: ClientAccessService,
   ) {
     super();
   }
@@ -83,6 +85,20 @@ export class FirebaseAuthGuard extends AuthGuard('firebase') {
     if (!ok) return false;
 
     const user = req.user as FirebaseUser;
+
+    // Signed in with a customer's account but not our app / web: listed in
+    // the CMS ("Thiết bị lạ"), refused only when blocked there.
+    if (
+      this.clientAccess &&
+      !this.clientAccess.allows(
+        'api',
+        header(req, 'user-agent'),
+        user.uid,
+        pathOf(req),
+      )
+    ) {
+      throw new ForbiddenException('Thiết bị này không được phép kết nối');
+    }
 
     // Technician ("kỹ thuật viên") opening a customer's device it services:
     // swap in the owner's uid for this request after checking the

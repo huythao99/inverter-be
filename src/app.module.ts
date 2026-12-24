@@ -37,6 +37,7 @@ import { DeviceHealthModule } from './modules/device-health.module';
 import { DeviceViewerModule } from './modules/device-viewer.module';
 import { TechnicianModule } from './modules/technician.module';
 import { HassModule } from './modules/hass.module';
+import { ClientAccessModule } from './modules/client-access.module';
 
 @Module({
   imports: [
@@ -74,6 +75,7 @@ import { HassModule } from './modules/hass.module';
     DeviceHealthModule,
     DeviceViewerModule,
     TechnicianModule,
+    ClientAccessModule,
     HassModule,
     DevicesModule,
     BlacklistDeviceModule,

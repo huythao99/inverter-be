@@ -17,6 +17,7 @@ import Health from './pages/Health';
 import Rollout from './pages/Rollout';
 import Settings from './pages/Settings';
 import Technicians from './pages/Technicians';
+import ClientAccess from './pages/ClientAccess';
 import './App.css';
 import './theme.css';
 
@@ -80,6 +81,7 @@ function AppRoutes() {
         <Route path="/health" element={<Health />} />
         <Route path="/rollout" element={<Rollout />} />
         <Route path="/technicians" element={<Technicians />} />
+        <Route path="/client-access" element={<ClientAccess />} />
         <Route path="/settings" element={<Settings />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

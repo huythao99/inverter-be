@@ -21,6 +21,7 @@ interface AclRequestDto {
   username: string;
   topic: string;
   acc: number; // 1 = read, 2 = write, 3 = subscribe
+  clientid?: string; // MQTT client id (sent by the go-auth http backend)
 }
 
 @Controller('api/mqtt-auth')
@@ -80,7 +81,7 @@ export class MqttAuthController {
   @HttpCode(HttpStatus.OK)
   @UseGuards(LocalOnlyGuard)
   async checkAcl(@Body() body: AclRequestDto) {
-    const { username, topic, acc } = body;
+    const { username, topic, acc, clientid } = body;
 
     if (!username || !topic) {
       throw new HttpException('Forbidden', HttpStatus.FORBIDDEN);
@@ -107,6 +108,7 @@ export class MqttAuthController {
       username,
       topic,
       access,
+      clientid,
     );
 
     if (isAllowed) {

@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnModuleInit, Optional } from '@nestjs/common';
 import { DeviceViewerService } from './device-viewer.service';
 import { TechnicianService } from './technician.service';
+import { ClientAccessService } from './client-access.service';
 import {
   HASS_STATE_ROOT,
   hassEnabled,
@@ -76,6 +77,7 @@ export class MqttAuthService implements OnModuleInit {
     private configService: ConfigService,
     @Optional() private readonly deviceViewers?: DeviceViewerService,
     @Optional() private readonly technicians?: TechnicianService,
+    @Optional() private readonly clientAccess?: ClientAccessService,
   ) {
     this.encryptionKey = this.configService.get<string>(
       'MQTT_AUTH_SECRET',
@@ -557,6 +559,7 @@ export class MqttAuthService implements OnModuleInit {
     username: string,
     topic: string,
     access: 'read' | 'write' | 'subscribe',
+    clientId?: string,
   ): Promise<boolean> {
     // Legacy shared account: exact per-device topics only, no DB lookup.
     if (this.isLegacy(username)) {
@@ -595,6 +598,17 @@ export class MqttAuthService implements OnModuleInit {
     // App/web and CMS accounts only ever read (commands go through the API).
     if (kind === 'app' || kind === 'cms') {
       if (access === 'write') return false;
+      // Not our app / web (e.g. a third-party display) and blocked in the CMS.
+      // Checked here and not at login: the plugin caches a refused login per
+      // username + password, which would lock out the customer's own app too.
+      if (
+        kind === 'app' &&
+        this.clientAccess &&
+        !this.clientAccess.allows('mqtt', clientId, userId, topic)
+      ) {
+        this.logger.debug(`ACL denied (unknown client): ${username} ${topic}`);
+        return false;
+      }
       // UART debug log (hybrid .../raw): CMS only. It shows the raw STM32
       // protocol, incl. lock commands; owners and shared viewers never get it
       // (also refused per message when they subscribe with "#").
