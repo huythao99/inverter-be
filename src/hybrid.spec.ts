@@ -17,6 +17,9 @@ import {
   hybridEtot,
   hybridEtotDelta,
   hybridPowerCap,
+  hybridUnsupported,
+  hybridConfigFromCfg,
+  stmFwAtLeast,
   hybridEnergyBars,
   hybridDivider1M,
 } from './constants/hybrid.constants';
@@ -452,6 +455,19 @@ describe('HybridSettingService', () => {
       'settings:H1',
       `${AUDIT_EVENT}:hybrid:settings:MODE=EXPORT->PEXP=1000,PMAX=1000`,
     ]);
+  });
+
+  it('5.4.43 keys: nothing stored or sent for an older machine', async () => {
+    const { svc, log } = setup({ config: {} });
+    await expect(
+      svc.update('u1', 'H1', { PMAXOG: 1000 }, CFG),
+    ).rejects.toThrow();
+    await expect(
+      svc.update('u1', 'H1', { MODE: 'LOADHOLD' }, CFG, undefined, '5.4.41'),
+    ).rejects.toThrow();
+    expect(log).toEqual([]);
+    await svc.update('u1', 'H1', { PMAXOG: 1000 }, { ...CFG, PMAXOG: '3500' });
+    expect(log).toContain('set:H1:PMAXOG=1000');
   });
 
   it('per-row apply: a change the machine has not confirmed stays in the request', async () => {
@@ -1131,6 +1147,60 @@ describe('STM32 5.4.37 PMAX / PCMAX cap by SYS', () => {
       { sys: 24 },
     );
     expect(ok.errors).toEqual([]);
+  });
+});
+
+describe('STM32 5.4.43: PMAXOG and MODE=LOADHOLD', () => {
+  const cfg = { MODE: 'LOAD', PEXP: '1500', PMAX: '4000', PMAXOG: '3500' };
+
+  it('compares firmware number by number', () => {
+    expect(stmFwAtLeast('5.4.43', '5.4.43')).toBe(true);
+    expect(stmFwAtLeast('5.4.43-1m', '5.4.43')).toBe(true);
+    expect(stmFwAtLeast('5.4.9', '5.4.43')).toBe(false);
+    expect(stmFwAtLeast('5.10.0', '5.4.43')).toBe(true);
+    expect(stmFwAtLeast(null, '5.4.43')).toBeNull();
+  });
+
+  it('PMAX and PMAXOG are independent; only PMAX drags PEXP', () => {
+    const base = hybridConfigFromCfg(cfg);
+    expect(base.PMAXOG).toBe(3500);
+    expect(mergeHybridConfig(base, { PMAXOG: 800 }, {}).changes).toEqual({
+      PMAXOG: 800,
+    });
+    expect(mergeHybridConfig(base, { PMAX: 1000 }, {}).changes).toEqual({
+      PMAX: 1000,
+      PEXP: 1000,
+    });
+    expect(hybridSetBody({ PMAXOG: 800, MODE: 'LOADHOLD' })).toBe(
+      'MODE=LOADHOLD,PMAXOG=800',
+    );
+    expect(hybridPendingKeys({ PMAXOG: 800 }, cfg)).toEqual(['PMAXOG']);
+  });
+
+  it('PMAXOG range follows the battery system', () => {
+    const at = (PMAXOG: number, sys?: number) =>
+      mergeHybridConfig({}, { PMAXOG }, { sys }).errors.map((e) => e.key);
+    expect(at(6000, 48)).toEqual([]);
+    expect(at(3500, 24)).toEqual(['PMAXOG']);
+    expect(at(499)).toEqual(['PMAXOG']);
+  });
+
+  it('never sends PMAXOG / LOADHOLD to an older machine', () => {
+    const old = { MODE: 'LOAD', PMAX: '4000' };
+    const keys = (r: { key: string }[]) => r.map((e) => e.key);
+    expect(keys(hybridUnsupported({ PMAXOG: 800 }, old, '5.4.41'))).toEqual([
+      'PMAXOG',
+    ]);
+    expect(keys(hybridUnsupported({ PMAXOG: 800 }, null, null))).toEqual([
+      'PMAXOG',
+    ]);
+    expect(
+      keys(hybridUnsupported({ MODE: 'LOADHOLD' }, old, '5.4.42')),
+    ).toEqual(['MODE']);
+    expect(
+      hybridUnsupported({ PMAXOG: 800, MODE: 'LOADHOLD' }, cfg, '5.4.43'),
+    ).toEqual([]);
+    expect(hybridUnsupported({ PMAX: 800 }, old, '5.4.41')).toEqual([]);
   });
 });
 

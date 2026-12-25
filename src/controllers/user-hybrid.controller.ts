@@ -219,7 +219,7 @@ export class UserHybridController {
     return this.settingsView(s, d);
   }
 
-  // Partial config: { MODE?, PCHG?, PEXP?, PIMP?, VEXP?, VCUT?, VRES?, PMAX?, PCMAX? }
+  // Partial config: { MODE?, PCHG?, PEXP?, PIMP?, VEXP?, VCUT?, VRES?, PMAX?, PCMAX?, PMAXOG? }
   // (or the same under "config"). 400 { errors: [{ key, message }] } if invalid.
   @Patch(':deviceId/settings')
   async updateSettings(
@@ -444,6 +444,8 @@ export class UserHybridController {
       cfg: d?.cfg
         ? {
             PMAX: d.cfg.PMAX,
+            // STM32 5.4.43+: PMAX is the grid-tied limit only.
+            PMAXOG: d.cfg.PMAXOG,
             VEXP: d.cfg.VEXP,
             PEXP: d.cfg.PEXP,
             // STM32 5.4.38+: below VEXP, LOAD rests instead of grid charging.

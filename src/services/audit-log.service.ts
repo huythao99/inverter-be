@@ -121,6 +121,7 @@ const HYBRID_LABEL: Record<string, [string, string]> = {
   VRES: ['Pin chạy lại', 'V'],
   PMAX: ['CS tối đa', 'W'],
   PCMAX: ['CS sạc tối đa', 'W'],
+  PMAXOG: ['CS tối đa khi độc lập', 'W'],
 };
 const HYBRID_MODE_LABEL: Record<string, string> = {
   OFF: 'Tắt',
@@ -130,6 +131,7 @@ const HYBRID_MODE_LABEL: Record<string, string> = {
   EXPORT: 'Đẩy lưới',
   ACCOUPLE: 'Sạc điện dư',
   LOADACC: 'Bám tải + sạc dư',
+  LOADHOLD: 'Bám tải + sạc bù khi pin yếu',
 };
 const HYBRID_CMD_LABEL: Record<string, string> = {
   FAULT_RST: 'Xóa lỗi',

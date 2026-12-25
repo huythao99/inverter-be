@@ -14,6 +14,7 @@ export const MODE_LABEL: Record<string, string> = {
   OFFGRID: 'Độc lập',
   ACCOUPLE: 'Sạc điện dư',
   LOADACC: 'Bám tải + sạc dư',
+  LOADHOLD: 'Bám tải + sạc bù khi pin yếu',
   OFF: 'Tắt',
 };
 
@@ -67,7 +68,9 @@ export const CONFIG_LABEL: Record<string, [string, string]> = {
   VEXP: ['Mức giữ áp pin (hòa lưới)', 'V'],
   VCUT: ['Pin ngắt xả (độc lập)', 'V'],
   VRES: ['Pin chạy lại (độc lập)', 'V'],
+  // STM32 5.4.43+: PMAX chỉ còn khi hòa lưới; PMAXOG khi chạy độc lập (máy cũ không có).
   PMAX: ['CS tối đa', 'W'],
+  PMAXOG: ['CS tối đa khi độc lập (từ 5.4.43)', 'W'],
   PCMAX: ['CS sạc tối đa', 'W'],
 };
 

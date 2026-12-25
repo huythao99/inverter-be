@@ -21,6 +21,7 @@ import {
   HybridConfig,
   hybridConfigFromCfg,
   hybridSetBody,
+  hybridUnsupported,
   mergeHybridConfig,
   num,
   parseHybridAdvSet,
@@ -80,7 +81,7 @@ export function hybridOpenRequest(
 }
 
 /**
- * Desired config of a hybrid (HINVLF v1, 9 writable keys) + one-shot commands.
+ * Desired config of a hybrid (HINVLF v1, 10 writable keys) + one-shot commands.
  *
  * Protocol v1.1 / firmware >= 1.2: a saved change goes out ONCE as
  * cmd/action {cmd:"SET", set} (the ESP32 $SETs it, then $CMD,SAVE). The
@@ -148,6 +149,13 @@ export class HybridSettingService {
     }
     if (Object.keys(patch).length === 0) {
       throw new BadRequestException('Không có tham số nào để lưu');
+    }
+    const unsupported = hybridUnsupported(patch, cfg, fw);
+    if (unsupported.length) {
+      throw new BadRequestException({
+        message: 'Máy chưa hỗ trợ cài đặt này',
+        errors: unsupported,
+      });
     }
     const before = await this.get(userId, deviceId);
     // §14: while the hourly schedule runs, PMAX / VEXP belong to it (the ESP32

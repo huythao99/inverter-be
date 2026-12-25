@@ -12,6 +12,9 @@ export const HYBRID_MODES = [
   'ACCOUPLE',
   // >= 5.4.10: LOAD + ACCOUPLE (follow the load, charge from the surplus).
   'LOADACC',
+  // >= 5.4.43: LOAD, but below VEXP it charges from the grid (max 500 W) to
+  // hold the battery at VEXP instead of resting.
+  'LOADHOLD',
 ] as const;
 export type HybridMode = (typeof HYBRID_MODES)[number];
 
@@ -26,6 +29,9 @@ export const HYBRID_CONFIG_KEYS = [
   'VRES',
   'PMAX',
   'PCMAX',
+  // STM32 >= 5.4.43 only (present in $CFG): off-grid power limit; PMAX is then
+  // the grid-tied limit only. Older machines answer NAK KEY.
+  'PMAXOG',
 ] as const;
 export type HybridConfigKey = (typeof HYBRID_CONFIG_KEYS)[number];
 
@@ -69,9 +75,10 @@ export type HybridConfig = Partial<{
   VRES: number;
   PMAX: number;
   PCMAX: number;
+  PMAXOG: number;
 }>;
 
-const POWER_KEYS = ['PCHG', 'PEXP', 'PIMP', 'PMAX', 'PCMAX'] as const;
+const POWER_KEYS = ['PCHG', 'PEXP', 'PIMP', 'PMAX', 'PCMAX', 'PMAXOG'] as const;
 const VOLT_KEYS = ['VEXP', 'VCUT', 'VRES'] as const;
 
 export interface HybridConfigError {
@@ -149,20 +156,53 @@ export function hybridPowerCap(sys?: number | null): number {
   return Math.round(6000 * Math.min(sys / 48, 1));
 }
 
+/** STM32 version `fw` >= `min` ("5.4.x"); null when `fw` is unknown. */
+export function stmFwAtLeast(
+  fw: string | null | undefined,
+  min: string,
+): boolean | null {
+  const parse = (x: string) =>
+    /^(\d+)\.(\d+)\.(\d+)/.exec(x.trim())?.slice(1, 4).map(Number);
+  const v = parse(String(fw ?? ''));
+  const m = parse(min);
+  if (!v || !m) return null;
+  for (let i = 0; i < 3; i++) if (v[i] !== m[i]) return v[i] > m[i];
+  return true;
+}
+
+/** First STM32 firmware with MODE=LOADHOLD and PMAXOG. */
+export const HYBRID_LOADHOLD_MIN_FW = '5.4.43';
+
+/**
+ * Keys / modes of the patch this machine does not have: PMAXOG unless its
+ * $CFG carries it, LOADHOLD on a firmware known to be older than 5.4.43.
+ */
+export function hybridUnsupported(
+  patch: HybridConfig,
+  cfg: Record<string, string> | null | undefined,
+  fw?: string | null,
+): HybridConfigError[] {
+  const e: HybridConfigError[] = [];
+  const need = `Cần firmware máy từ ${HYBRID_LOADHOLD_MIN_FW}`;
+  if (patch.PMAXOG !== undefined && cfg?.PMAXOG === undefined) {
+    e.push({ key: 'PMAXOG', message: need });
+  }
+  if (
+    patch.MODE === 'LOADHOLD' &&
+    stmFwAtLeast(fw, HYBRID_LOADHOLD_MIN_FW) === false
+  ) {
+    e.push({ key: 'MODE', message: `${need} (đang ${fw})` });
+  }
+  return e;
+}
+
 /**
  * Lower bound of VEXP: VCUT from STM32 5.4.19 (raising VRES no longer pulls
  * VEXP), VRES before. Unknown firmware: the current rule (VCUT); an older
  * machine answers NAK RANGE, which the app shows.
  */
 export function hybridVexpFloorKey(fw?: string | null): 'VCUT' | 'VRES' {
-  const m = /^(\d+)\.(\d+)\.(\d+)/.exec(String(fw ?? '').trim());
-  if (!m) return 'VCUT';
-  const v = [Number(m[1]), Number(m[2]), Number(m[3])];
-  const min = [5, 4, 19];
-  for (let i = 0; i < 3; i++) {
-    if (v[i] !== min[i]) return v[i] > min[i] ? 'VCUT' : 'VRES';
-  }
-  return 'VCUT';
+  return stmFwAtLeast(fw, '5.4.19') === false ? 'VRES' : 'VCUT';
 }
 
 /**
@@ -228,6 +268,12 @@ export function validateHybridConfig(
   const cap = hybridPowerCap(limits.sys);
   const sysNote = limits.sys ? ` (pin ${limits.sys} V)` : '';
   range('PMAX', 500, cap, `Công suất tối đa 500 – ${cap} W${sysNote}`);
+  range(
+    'PMAXOG',
+    500,
+    cap,
+    `Công suất tối đa khi chạy độc lập 500 – ${cap} W${sysNote}`,
+  );
   range('PCMAX', 100, cap, `Công suất sạc tối đa 100 – ${cap} W${sysNote}`);
   range('PIMP', -500, 500, 'Công suất nhận lưới -500 – 500 W');
   range('PCHG', 0, c.PCMAX ?? cap, `Công suất sạc 0 – ${c.PCMAX ?? cap} W`);
